@@ -74,10 +74,12 @@ async function seedUsers() {
     bob,
     "bob@example.com",
   ]);
-  await admin.query(
-    "insert into public.profiles (id, username) values ($1, 'alice'), ($2, 'bob')",
-    [alice, bob],
-  );
+  await admin.query("update public.profiles set username = 'alice' where id = $1", [
+    alice,
+  ]);
+  await admin.query("update public.profiles set username = 'bob' where id = $1", [
+    bob,
+  ]);
 }
 
 async function insertLink(owner, overrides = {}) {

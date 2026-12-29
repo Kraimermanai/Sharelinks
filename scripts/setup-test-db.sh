@@ -13,6 +13,8 @@ psql -d postgres -v ON_ERROR_STOP=1 -c "SELECT pg_terminate_backend(pid) FROM pg
 psql -d postgres -v ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS ${DB};"
 psql -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE ${DB};"
 psql -d "$DB" -v ON_ERROR_STOP=1 -f "$ROOT/tests/auth-stub.sql"
-psql -d "$DB" -v ON_ERROR_STOP=1 -f "$ROOT/supabase/migrations/20261229153000_init.sql"
+for migration in "$ROOT"/supabase/migrations/*.sql; do
+  psql -d "$DB" -v ON_ERROR_STOP=1 -f "$migration"
+done
 
 echo "Test database ${DB} is ready."
