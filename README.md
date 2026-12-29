@@ -47,6 +47,8 @@ Rules of note:
 - Signed-in users set, change, or remove their own vote with `set_own_vote(link_id, value)`. Pass `1`, `-1`, or `0` to remove. Votes remain publicly readable. Direct table upsert is not granted.
 - Deleting a link cascades to its votes, tag joins, and reports.
 - The feed (`profiles`, `links`, `votes`, `tags`, `link_tags`) is publicly readable. Reports are readable only by the reporter.
+- A signed-in user may report a given link only once.
+- New links, new tags, and reports are rate-limited per user in the database over a rolling 24-hour window: 10 links, 100 new tags, and 20 reports. Reusing an existing tag does not count. The counters live in `rate_limit_events`, which clients cannot read or write. Deleting a link or report does not restore quota. Direct table inserts hit the same triggers as the RPCs.
 
 ## Link functions
 
@@ -55,7 +57,7 @@ The frontend calls these Postgres RPCs with the anon key and the signed-in user'
 - `create_link(url, title, description, tags)` — signed-in users only. Normalizes the URL, stores the link, and attaches tags in one transaction. Internationalized hosts such as `https://www.åäö.se` are saved in punycode. If a tag is invalid, the link is not kept.
 - `delete_own_link(link_id)` — deletes the caller's own link.
 - `list_links(sort, tag, search, limit, offset)` — public. `sort` is `latest`, `top`, or `trending`. `tag` and `search` can be combined with any sort. Search matches title, description, and URL; `%`, `_`, and `\` are treated as literal characters. `limit` is 1–50. Each row includes `tags` and `total_count`. If `offset` is past the last matching row, the function returns no rows, so `listLinks` reports `total` 0. The feed keeps the previously loaded total in that case.
-- `report_link(link_id, reason)` — signed-in users only.
+- `report_link(link_id, reason)` — signed-in users only. A second report of the same link by the same user is rejected.
 - `set_own_vote(link_id, value)` — signed-in users only.
 
 URL normalization trims the input, lowercases the scheme and host, converts internationalized labels to punycode, drops default ports, and turns an empty path into `/`. Only `http` and `https` are accepted.
@@ -82,6 +84,36 @@ npm test
 
 If you use local Supabase instead, apply the same migrations there. The stub is only for plain Postgres.
 
+GitHub Actions runs lint, build, and the same tests against PostgreSQL 16 on pull requests and on pushes to `main`.
+
+## Deploy to Supabase and Vercel
+
+These steps are for a manual first deploy. They are not run by this repository.
+
+### Supabase
+
+1. Create a project at [https://supabase.com](https://supabase.com).
+2. In the SQL editor, apply every file in `supabase/migrations/` in filename order.
+3. Open **Project Settings → API** and copy the project URL and the `anon` `public` key. Do not put the service role key in the Next.js app.
+4. Open **Authentication → URL Configuration**:
+   - Set **Site URL** to the public site origin, for example `https://your-app.vercel.app`. For local work, `http://localhost:3000` is fine.
+   - Add these **Redirect URLs**:
+     - `http://localhost:3000/auth/callback`
+     - `https://your-app.vercel.app/auth/callback`
+     - any preview URL you actually use, with the same `/auth/callback` path
+5. Open **Authentication → Providers → Email** and keep magic-link / OTP sign-in enabled.
+
+Supabase’s built-in email is heavily limited and is meant for trying the project, not for other users. Configure custom SMTP under **Project Settings → Authentication** before inviting anyone besides yourself. Without custom SMTP, magic links to other addresses are likely to be delayed or dropped.
+
+### Vercel
+
+1. Import the GitHub repository into Vercel.
+2. Set these environment variables for Production, Preview, and Development:
+   - `NEXT_PUBLIC_SUPABASE_URL` — the Supabase project URL
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY` — the Supabase anon key
+3. Deploy. After the first deploy, copy the Vercel URL back into the Supabase Site URL and Redirect URLs if it was not known earlier.
+4. Confirm that a magic link returns to `/auth/callback` on the deployed origin.
+
 ## Out of scope
 
-Comments, link previews, bookmarks, admin view, username editing, and rate limiting are not part of this step. Hosting on Vercel comes later.
+Comments, link previews, bookmarks, admin view, and username editing are not part of this step.

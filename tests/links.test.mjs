@@ -205,8 +205,8 @@ describe("create_link and delete_own_link", () => {
       [created.rows[0].id],
     );
     assert.deepEqual(
-      tags.rows.map((row) => row.name),
-      ["news", "åland"],
+      tags.rows.map((row) => row.name).sort(),
+      ["news", "åland"].sort(),
     );
   });
 
@@ -246,6 +246,24 @@ describe("create_link and delete_own_link", () => {
         ]),
       ),
     );
+    const created = await asUser(alice, (client) =>
+      client.query("select id from public.create_link($1, $2)", [
+        "https://example.com/anon-delete",
+        "Anon delete",
+      ]),
+    );
+    await expectFailure(
+      asAnon((client) =>
+        client.query("select public.delete_own_link($1::uuid)", [
+          created.rows[0].id,
+        ]),
+      ),
+    );
+    const leftover = await admin.query(
+      "select count(*)::int as n from public.links where id = $1",
+      [created.rows[0].id],
+    );
+    assert.equal(leftover.rows[0].n, 1);
   });
 
   test("owner can delete their own link", async () => {
