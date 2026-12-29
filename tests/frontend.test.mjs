@@ -195,4 +195,33 @@ describe("Swedish backend errors", () => {
     );
     assert.equal(swedishError({ message: "something else" }, "fallback"), "fallback");
   });
+
+  test("maps rate-limit and duplicate-report errors", () => {
+    assert.equal(
+      swedishError({ message: "rate limit exceeded for links" }, "fallback"),
+      "Du har nått gränsen för att publicera länkar. Försök igen senare.",
+    );
+    assert.equal(
+      swedishError({ message: "rate limit exceeded for tags" }, "fallback"),
+      "Du har nått gränsen för att skapa nya taggar. Försök igen senare.",
+    );
+    assert.equal(
+      swedishError({ message: "rate limit exceeded for reports" }, "fallback"),
+      "Du har nått gränsen för att rapportera länkar. Försök igen senare.",
+    );
+    assert.equal(
+      swedishError({ message: "link already reported" }, "fallback"),
+      "Du har redan rapporterat den här länken.",
+    );
+    assert.equal(
+      swedishError(
+        {
+          message:
+            'duplicate key value violates unique constraint "reports_one_per_user_per_link"',
+        },
+        "fallback",
+      ),
+      "Du har redan rapporterat den här länken.",
+    );
+  });
 });

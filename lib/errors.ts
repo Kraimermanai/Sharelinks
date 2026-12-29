@@ -52,6 +52,21 @@ export function swedishError(error: unknown, fallback: string): string {
   if (lower.includes("reason is required") || lower.includes("reports_reason_len")) {
     return "Anledningen måste vara 1–500 tecken.";
   }
+  if (
+    lower.includes("link already reported") ||
+    lower.includes("reports_one_per_user_per_link")
+  ) {
+    return "Du har redan rapporterat den här länken.";
+  }
+  if (lower.includes("rate limit exceeded for links")) {
+    return "Du har nått gränsen för att publicera länkar. Försök igen senare.";
+  }
+  if (lower.includes("rate limit exceeded for tags")) {
+    return "Du har nått gränsen för att skapa nya taggar. Försök igen senare.";
+  }
+  if (lower.includes("rate limit exceeded for reports")) {
+    return "Du har nått gränsen för att rapportera länkar. Försök igen senare.";
+  }
   if (lower.includes("link not found or not owned")) {
     return "Du kan bara ta bort dina egna länkar.";
   }
