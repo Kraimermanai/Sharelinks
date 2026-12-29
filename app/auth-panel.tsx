@@ -42,7 +42,7 @@ export function AuthPanel({ session }: { session: SessionState }) {
     const { error } = await supabase.auth.signOut();
     setPending(false);
     if (error) {
-      setMessage(error.message);
+      setMessage("Kunde inte logga ut. Försök igen.");
     }
   }
 

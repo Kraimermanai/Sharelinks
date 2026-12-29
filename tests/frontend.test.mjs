@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { swedishError } from "../lib/errors.ts";
-import { applyListPage, emptyFeedState } from "../lib/feed.ts";
+import {
+  applyListPage,
+  emptyFeedState,
+  isCurrentFeedRequest,
+  shouldApplyTagFilter,
+} from "../lib/feed.ts";
 import { safeExternalUrl } from "../lib/safe-url.ts";
 import {
   parseTagInput,
@@ -12,6 +17,7 @@ import {
 import {
   applyVoteToScore,
   nextVoteValue,
+  scoreAfterVoteSave,
 } from "../lib/vote.ts";
 
 function listed(id, total, score = 0) {
@@ -78,6 +84,17 @@ describe("feed pagination", () => {
     );
     assert.equal(second.total, 3);
     assert.equal(second.reachedEnd, true);
+  });
+
+  test("does not reload when the already active tag is clicked", () => {
+    assert.equal(shouldApplyTagFilter("nyheter", "nyheter"), false);
+    assert.equal(shouldApplyTagFilter("nyheter", "sverige"), true);
+    assert.equal(shouldApplyTagFilter("", ""), false);
+  });
+
+  test("ignores a stale feed or extras response", () => {
+    assert.equal(isCurrentFeedRequest(3, 3), true);
+    assert.equal(isCurrentFeedRequest(3, 4), false);
   });
 });
 
@@ -147,6 +164,11 @@ describe("voting helpers", () => {
     assert.equal(applyVoteToScore(0, 0, 1), 1);
     assert.equal(applyVoteToScore(1, 1, 0), 0);
     assert.equal(applyVoteToScore(1, 1, -1), -1);
+  });
+
+  test("keeps the optimistic score when a saved vote cannot be refreshed", () => {
+    assert.equal(scoreAfterVoteSave(1, 4), 4);
+    assert.equal(scoreAfterVoteSave(1, null), 1);
   });
 });
 

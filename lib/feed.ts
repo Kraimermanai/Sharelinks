@@ -65,3 +65,14 @@ export function normalizeListedLink(item: ListedLink): ListedLink {
 export function emptyFeedState(): FeedPageState {
   return { items: [], total: 0, reachedEnd: true };
 }
+
+export function shouldApplyTagFilter(current: string, next: string): boolean {
+  return current !== next;
+}
+
+export function isCurrentFeedRequest(
+  started: number,
+  current: number,
+): boolean {
+  return started === current;
+}

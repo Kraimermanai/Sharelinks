@@ -15,6 +15,8 @@ import {
   applyListPage,
   emptyFeedState,
   FEED_PAGE_SIZE,
+  isCurrentFeedRequest,
+  shouldApplyTagFilter,
   type FeedPageState,
 } from "@/lib/feed";
 import {
@@ -44,6 +46,7 @@ import {
   applyVoteToScore,
   asVoteValue,
   nextVoteValue,
+  scoreAfterVoteSave,
   type VoteValue,
 } from "@/lib/vote";
 
@@ -98,7 +101,11 @@ export function ShareLinksApp() {
   const configured = session.status !== "unconfigured";
 
   const hydrateExtras = useCallback(
-    async (items: ListedLink[], replace: boolean) => {
+    async (
+      items: ListedLink[],
+      replace: boolean,
+      startedRequest: number,
+    ) => {
       const [names, votes] = await Promise.all([
         loadUsernames(items.map((item) => item.owner)),
         userId
@@ -108,6 +115,9 @@ export function ShareLinksApp() {
             )
           : Promise.resolve({}),
       ]);
+      if (!isCurrentFeedRequest(startedRequest, requestId.current)) {
+        return;
+      }
       setUsernames((current) => (replace ? names : { ...current, ...names }));
       setOwnVotes((current) => (replace ? votes : { ...current, ...votes }));
     },
@@ -156,9 +166,9 @@ export function ShareLinksApp() {
         }
         setFeed(applyListPage(emptyFeedState(), page));
         setFeedError(null);
-        await hydrateExtras(page.items, true);
+        await hydrateExtras(page.items, true, currentRequest);
       } catch (error) {
-        if (cancelled || currentRequest !== requestId.current) {
+        if (cancelled || !isCurrentFeedRequest(currentRequest, requestId.current)) {
           return;
         }
         setFeedError(
@@ -166,8 +176,12 @@ export function ShareLinksApp() {
         );
         setFeed(emptyFeedState());
       } finally {
-        if (!cancelled && currentRequest === requestId.current) {
+        if (
+          !cancelled &&
+          isCurrentFeedRequest(currentRequest, requestId.current)
+        ) {
           setLoading(false);
+          setLoadingMore(false);
         }
       }
     }
@@ -180,8 +194,18 @@ export function ShareLinksApp() {
 
   function reloadFeed() {
     setLoading(true);
+    setLoadingMore(false);
     setFeedError(null);
     setReloadKey((value) => value + 1);
+  }
+
+  function applyTagFilter(next: string) {
+    if (!shouldApplyTagFilter(tag, next)) {
+      return;
+    }
+    setLoading(true);
+    setLoadingMore(false);
+    setTag(next);
   }
 
   async function loadMore() {
@@ -202,14 +226,14 @@ export function ShareLinksApp() {
         return;
       }
       setFeed((previous) => applyListPage(previous, page));
-      await hydrateExtras(page.items, false);
+      await hydrateExtras(page.items, false, currentRequest);
     } catch (error) {
-      if (currentRequest !== requestId.current) {
+      if (!isCurrentFeedRequest(currentRequest, requestId.current)) {
         return;
       }
       setFeedError(swedishError(error, "Kunde inte hämta fler länkar."));
     } finally {
-      if (currentRequest === requestId.current) {
+      if (isCurrentFeedRequest(currentRequest, requestId.current)) {
         setLoadingMore(false);
       }
     }
@@ -229,6 +253,7 @@ export function ShareLinksApp() {
       return;
     }
     setLoading(true);
+    setLoadingMore(false);
     setSearch(next);
   }
 
@@ -280,6 +305,7 @@ export function ShareLinksApp() {
                         return;
                       }
                       setLoading(true);
+                      setLoadingMore(false);
                       setSort(option.value);
                     }}
                     className={`rounded-md border px-3 py-2 text-sm ${
@@ -299,8 +325,7 @@ export function ShareLinksApp() {
                   <select
                     value={tag}
                     onChange={(event) => {
-                      setLoading(true);
-                      setTag(event.target.value);
+                      applyTagFilter(event.target.value);
                     }}
                     className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
                   >
@@ -402,8 +427,7 @@ export function ShareLinksApp() {
                     setReloadKey((value) => value + 1);
                   }}
                   onTagClick={(name) => {
-                    setLoading(true);
-                    setTag(name);
+                    applyTagFilter(name);
                   }}
                 />
               ))
@@ -622,14 +646,25 @@ function LinkCard({
 
     try {
       await setOwnVote(link.id, next);
-      const freshScore = await loadLinkScore(link.id);
-      if (freshScore !== null) {
-        onScore(freshScore);
-      }
     } catch (error) {
       onOwnVote(previousVote);
       onScore(previousScore);
       setCardMessage(swedishError(error, "Rösten kunde inte sparas."));
+      voteLock.current = false;
+      setVotePending(false);
+      return;
+    }
+
+    try {
+      const freshScore = await loadLinkScore(link.id);
+      onScore(
+        scoreAfterVoteSave(
+          applyVoteToScore(previousScore, previousVote, next),
+          freshScore,
+        ),
+      );
+    } catch {
+      // The vote is already saved. Keep the optimistic score if refresh fails.
     } finally {
       voteLock.current = false;
       setVotePending(false);

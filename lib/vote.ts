@@ -18,3 +18,10 @@ export function asVoteValue(value: unknown): VoteValue {
   }
   return 0;
 }
+
+export function scoreAfterVoteSave(
+  optimisticScore: number,
+  refreshedScore: number | null,
+): number {
+  return refreshedScore ?? optimisticScore;
+}
