@@ -10,6 +10,7 @@ import {
 import { safeExternalUrl } from "../lib/safe-url.ts";
 import {
   parseTagInput,
+  validateCommentBody,
   validateLinkForm,
   validateReportReason,
   validateSearch,
@@ -150,6 +151,12 @@ describe("link form validation", () => {
     assert.match(validateReportReason("   ") ?? "", /anledning/i);
     assert.equal(validateReportReason("spam"), null);
   });
+
+  test("validates comment length and empty bodies", () => {
+    assert.match(validateCommentBody("   ") ?? "", /kommentar/i);
+    assert.equal(validateCommentBody("Hej"), null);
+    assert.match(validateCommentBody("x".repeat(2001)) ?? "", /2000/);
+  });
 });
 
 describe("voting helpers", () => {
@@ -208,6 +215,14 @@ describe("Swedish backend errors", () => {
     assert.equal(
       swedishError({ message: "rate limit exceeded for reports" }, "fallback"),
       "Du har nått gränsen för att rapportera länkar. Försök igen senare.",
+    );
+    assert.equal(
+      swedishError({ message: "rate limit exceeded for comments" }, "fallback"),
+      "Du har nått gränsen för att kommentera. Försök igen senare.",
+    );
+    assert.equal(
+      swedishError({ message: "comment is required" }, "fallback"),
+      "Kommentaren måste vara 1–2000 tecken.",
     );
     assert.equal(
       swedishError({ message: "link already reported" }, "fallback"),

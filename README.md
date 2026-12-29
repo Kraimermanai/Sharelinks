@@ -26,7 +26,7 @@ For magic-link sign-in, put your project URL and anon key in `.env.local`. In th
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). Signed-out visitors can read the feed. Sign in with a magic link to post, vote, report, or delete your own links.
+Open [http://localhost:3000](http://localhost:3000). Signed-out visitors can read the feed and comments. Sign in with a magic link to post, vote, comment, report, or delete your own links and comments.
 
 ```bash
 npm run lint
@@ -40,15 +40,16 @@ Apply migrations in `supabase/migrations/` in filename order, in the Supabase SQ
 Rules of note:
 
 - Only `http://` and `https://` URLs with a host are stored.
-- User-supplied text has length limits (username 3–32, title 1–200, description ≤ 2000, URL ≤ 2048, tag 1–32, report reason 1–500).
+- User-supplied text has length limits (username 3–32, title 1–200, description ≤ 2000, URL ≤ 2048, tag 1–32, report reason 1–500, comment 1–2000).
 - Tag names are stored lowercase and may include `å`, `ä`, and `ö`. Any signed-in user may create a tag; tags are shared and cannot be renamed or deleted by users. Only a link’s owner may attach or detach tags on that link.
 - Signing up creates a profile automatically. The generated username is random, unique case-insensitively, and is not taken from the email address. Username collisions are retried so signup still succeeds.
 - `links.score` is maintained by a trigger from the vote sum. Concurrent votes on the same link take a row lock so the stored score stays correct. Owners cannot write `score` or `created_at`.
 - Signed-in users set, change, or remove their own vote with `set_own_vote(link_id, value)`. Pass `1`, `-1`, or `0` to remove. Votes remain publicly readable. Direct table upsert is not granted.
-- Deleting a link cascades to its votes, tag joins, and reports.
-- The feed (`profiles`, `links`, `votes`, `tags`, `link_tags`) is publicly readable. Reports are readable only by the reporter.
+- Deleting a link cascades to its votes, tag joins, reports, and comments.
+- Comments are plain text, oldest first, with no threads and no editing. Only the author may delete a comment.
+- The feed (`profiles`, `links`, `votes`, `tags`, `link_tags`, `comments`) is publicly readable. Reports are readable only by the reporter.
 - A signed-in user may report a given link only once.
-- New links, new tags, and reports are rate-limited per user in the database over a rolling 24-hour window: 10 links, 100 new tags, and 20 reports. Reusing an existing tag does not count. The counters live in `rate_limit_events`, which clients cannot read or write. Deleting a link or report does not restore quota. Direct table inserts hit the same triggers as the RPCs.
+- New links, new tags, reports, and comments are rate-limited per user in the database over a rolling 24-hour window: 10 links, 100 new tags, 20 reports, and 50 comments. Reusing an existing tag does not count. The counters live in `rate_limit_events`, which clients cannot read or write. Deleting a link, report, or comment does not restore quota. Direct table inserts hit the same triggers as the RPCs.
 
 ## Link functions
 
@@ -59,6 +60,8 @@ The frontend calls these Postgres RPCs with the anon key and the signed-in user'
 - `list_links(sort, tag, search, limit, offset)` — public. `sort` is `latest`, `top`, or `trending`. `tag` and `search` can be combined with any sort. Search matches title, description, and URL; `%`, `_`, and `\` are treated as literal characters. `limit` is 1–50. Each row includes `tags` and `total_count`. If `offset` is past the last matching row, the function returns no rows, so `listLinks` reports `total` 0. The feed keeps the previously loaded total in that case.
 - `report_link(link_id, reason)` — signed-in users only. A second report of the same link by the same user is rejected.
 - `set_own_vote(link_id, value)` — signed-in users only.
+- `create_comment(link_id, body)` — signed-in users only. Stores trimmed plain text.
+- `delete_own_comment(comment_id)` — deletes the caller's own comment.
 
 URL normalization trims the input, lowercases the scheme and host, converts internationalized labels to punycode, drops default ports, and turns an empty path into `/`. Only `http` and `https` are accepted.
 
@@ -116,4 +119,4 @@ Supabase’s built-in email is heavily limited and is meant for trying the proje
 
 ## Out of scope
 
-Comments, link previews, bookmarks, admin view, and username editing are not part of this step.
+Link previews, bookmarks, admin view, and username editing are not part of this step.

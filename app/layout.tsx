@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "ShareLinks",
-  description: "Dela, tagga och rösta på länkar.",
+  description: "Dela, tagga, rösta och kommentera länkar.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
