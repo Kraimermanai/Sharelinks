@@ -39,7 +39,7 @@ export function AuthCallbackClient() {
           return;
         }
         if (error) {
-          setMessage(error.message);
+          setMessage("Inloggningen misslyckades. Försök igen.");
           return;
         }
       } else {

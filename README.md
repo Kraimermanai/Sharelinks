@@ -18,7 +18,7 @@ cp .env.example .env.local
 
 `.env.example` contains placeholders only. The production build succeeds without real Supabase credentials.
 
-For magic-link sign-in, put your project URL and anon key in `.env.local`. In the Supabase Auth settings, allow `http://localhost:3000/auth/callback` as a redirect URL.
+For sign-in, put your project URL and anon key in `.env.local`. In the Supabase Auth settings, allow `http://localhost:3000/auth/callback` as a redirect URL. Google sign-in also needs the provider setup below.
 
 ## Run the app
 
@@ -26,7 +26,7 @@ For magic-link sign-in, put your project URL and anon key in `.env.local`. In th
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). Signed-out visitors can read the feed and comments. Sign in with a magic link to post, vote, comment, report, or delete your own links and comments.
+Open [http://localhost:3000](http://localhost:3000). Signed-out visitors can read the feed and comments. Sign in with Google or a magic link to post, vote, comment, report, or delete your own links and comments.
 
 ```bash
 npm run lint
@@ -42,7 +42,7 @@ Rules of note:
 - Only `http://` and `https://` URLs with a host are stored.
 - User-supplied text has length limits (username 3–32, title 1–200, description ≤ 2000, URL ≤ 2048, tag 1–32, report reason 1–500, comment 1–2000).
 - Tag names are stored lowercase and may include `å`, `ä`, and `ö`. Any signed-in user may create a tag; tags are shared and cannot be renamed or deleted by users. Only a link’s owner may attach or detach tags on that link.
-- Signing up creates a profile automatically. The generated username is random, unique case-insensitively, and is not taken from the email address. Username collisions are retried so signup still succeeds.
+- Signing up, including the first Google sign-in, creates a profile automatically. The generated username is random, unique case-insensitively, and is not taken from the email address or Google profile name. Username collisions are retried so signup still succeeds.
 - `links.score` is maintained by a trigger from the vote sum. Concurrent votes on the same link take a row lock so the stored score stays correct. Owners cannot write `score` or `created_at`.
 - Signed-in users set, change, or remove their own vote with `set_own_vote(link_id, value)`. Pass `1`, `-1`, or `0` to remove. Votes remain publicly readable. Direct table upsert is not granted.
 - Deleting a link cascades to its votes, tag joins, reports, and comments.
@@ -105,8 +105,22 @@ These steps are for a manual first deploy. They are not run by this repository.
      - `https://your-app.vercel.app/auth/callback`
      - any preview URL you actually use, with the same `/auth/callback` path
 5. Open **Authentication → Providers → Email** and keep magic-link / OTP sign-in enabled.
+6. Enable Google sign-in with the steps in **Google sign-in** below. The Google client ID and secret stay in the Supabase dashboard; do not put them in this repository.
 
 Supabase’s built-in email is heavily limited and is meant for trying the project, not for other users. Configure custom SMTP under **Project Settings → Authentication** before inviting anyone besides yourself. Without custom SMTP, magic links to other addresses are likely to be delayed or dropped.
+
+### Google sign-in
+
+The repository contains no Google or Supabase secrets. Create the OAuth client yourself and paste the credentials into Supabase.
+
+1. In [Google Cloud Console](https://console.cloud.google.com/), create or select a project. Open **Google Auth Platform** (OAuth consent screen / branding, audience, and data access).
+2. Set the app audience so people outside the project can sign in: choose **External**, then publish the app (or add each tester while it is still in Testing). While the app is in Testing, only listed test users can complete Google sign-in.
+3. Keep the default sign-in scopes (`openid`, email, and profile). Extra sensitive scopes can force a Google verification review.
+4. Create an OAuth client of type **Web application**.
+   - Authorized JavaScript origins: `http://localhost:3000` and the public site origin, for example `https://your-app.vercel.app`.
+   - Authorized redirect URI: the Supabase callback URL, `https://<project-ref>.supabase.co/auth/v1/callback`. Copy the exact value from **Authentication → Providers → Google** in the Supabase dashboard. This is Supabase’s callback, not the Next.js `/auth/callback` path.
+5. In Supabase, open **Authentication → Providers → Google**, enable the provider, and paste the Google client ID and client secret. Save.
+6. Confirm **Authentication → URL Configuration** still allows `/auth/callback` on localhost, production, and any preview origins you use. After Google returns to Supabase, Auth sends the browser to that app callback.
 
 ### Vercel
 
@@ -115,7 +129,7 @@ Supabase’s built-in email is heavily limited and is meant for trying the proje
    - `NEXT_PUBLIC_SUPABASE_URL` — the Supabase project URL
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY` — the Supabase anon key
 3. Deploy. After the first deploy, copy the Vercel URL back into the Supabase Site URL and Redirect URLs if it was not known earlier.
-4. Confirm that a magic link returns to `/auth/callback` on the deployed origin.
+4. Confirm that a magic link and a Google sign-in both return to `/auth/callback` on the deployed origin.
 
 ## Out of scope
 
