@@ -116,6 +116,52 @@ describe("automatic profiles", () => {
     assert.equal(username.includes("@"), false);
   });
 
+  test("Google signup creates a unique profile without email or real name", async () => {
+    const googleUser = "44444444-4444-4444-4444-444444444444";
+    await admin.query(
+      `insert into auth.users (id, email, raw_user_meta_data)
+       values ($1, $2, $3::jsonb)`,
+      [
+        googleUser,
+        "jane.doe@gmail.com",
+        JSON.stringify({
+          full_name: "Jane Doe",
+          name: "Jane Doe",
+          given_name: "Jane",
+          family_name: "Doe",
+        }),
+      ],
+    );
+    const { rows } = await admin.query(
+      "select username from public.profiles where id = $1",
+      [googleUser],
+    );
+    assert.equal(rows.length, 1);
+    const username = rows[0].username.toLowerCase();
+    assert.match(rows[0].username, /^[A-Za-z0-9_]{3,32}$/);
+    assert.equal(username.includes("jane"), false);
+    assert.equal(username.includes("doe"), false);
+    assert.equal(username.includes("gmail"), false);
+    assert.equal(username.includes("@"), false);
+
+    const otherGoogleUser = "55555555-5555-5555-5555-555555555555";
+    await admin.query(
+      `insert into auth.users (id, email, raw_user_meta_data)
+       values ($1, $2, $3::jsonb)`,
+      [
+        otherGoogleUser,
+        "john.smith@gmail.com",
+        JSON.stringify({ full_name: "John Smith", name: "John Smith" }),
+      ],
+    );
+    const other = await admin.query(
+      "select username from public.profiles where id = $1",
+      [otherGoogleUser],
+    );
+    assert.equal(other.rowCount, 1);
+    assert.notEqual(other.rows[0].username.toLowerCase(), username);
+  });
+
   test("signup still succeeds when the generated username collides", async () => {
     await admin.query("insert into auth.users (id, email) values ($1, $2)", [
       bob,

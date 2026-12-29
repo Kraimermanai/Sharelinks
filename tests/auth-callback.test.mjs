@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 import {
   authCallbackCode,
   authCallbackErrorMessage,
+  googleSignInErrorMessage,
 } from "../lib/auth-callback.ts";
 
 describe("auth callback errors", () => {
@@ -28,14 +29,55 @@ describe("auth callback errors", () => {
     );
   });
 
-  test("returns a clear message for other callback errors", () => {
+  test("returns a Swedish message for other callback errors", () => {
     assert.equal(
       authCallbackErrorMessage("", "#error=server_error&error_description=Nope"),
-      "Nope",
+      "Inloggningen misslyckades. Försök igen.",
+    );
+    assert.equal(
+      authCallbackErrorMessage("", "#error=server_error"),
+      "Inloggningen misslyckades. Försök igen.",
+    );
+  });
+
+  test("reports a cancelled Google login without calling it an expired magic link", () => {
+    assert.equal(
+      authCallbackErrorMessage(
+        "?error=access_denied&error_description=The+user+cancelled+the+login",
+        "",
+      ),
+      "Inloggningen med Google avbröts.",
     );
     assert.equal(
       authCallbackErrorMessage("", "#error=access_denied"),
-      "Inloggningen misslyckades. Begär en ny magisk länk.",
+      "Inloggningen med Google avbröts.",
+    );
+    assert.equal(
+      authCallbackErrorMessage(
+        "?error=access_denied&error_code=access_denied",
+        "",
+      ),
+      "Inloggningen med Google avbröts.",
+    );
+  });
+
+  test("keeps an expired magic link distinct from a cancelled OAuth login", () => {
+    assert.equal(
+      authCallbackErrorMessage(
+        "?error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired",
+        "",
+      ),
+      "Den här inloggningslänken har gått ut eller redan använts. Begär en ny.",
+    );
+  });
+
+  test("returns a Swedish message when Google sign-in fails on the callback", () => {
+    assert.equal(
+      authCallbackErrorMessage(
+        "?error=server_error&error_description=Unable+to+exchange+external+code+with+Google",
+        "",
+      ),
+      "Kunde inte logga in med Google. Försök igen.",
     );
   });
 
@@ -47,5 +89,21 @@ describe("auth callback errors", () => {
   test("reads the PKCE code from the query string", () => {
     assert.equal(authCallbackCode("?code=pkce-code"), "pkce-code");
     assert.equal(authCallbackCode(""), null);
+  });
+});
+
+describe("Google sign-in errors", () => {
+  test("maps a cancelled Google login to Swedish", () => {
+    assert.equal(
+      googleSignInErrorMessage({ message: "User cancelled the login" }),
+      "Inloggningen med Google avbröts.",
+    );
+  });
+
+  test("maps other Google sign-in failures to Swedish", () => {
+    assert.equal(
+      googleSignInErrorMessage({ message: "Unsupported provider: provider is not enabled" }),
+      "Kunde inte logga in med Google. Försök igen.",
+    );
   });
 });
