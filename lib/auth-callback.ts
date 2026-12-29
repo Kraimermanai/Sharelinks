@@ -1,5 +1,5 @@
 const EXPIRED_LINK_MESSAGE =
-  "This sign-in link has expired or was already used. Request a new one.";
+  "Den här inloggningslänken har gått ut eller redan använts. Begär en ny.";
 
 function paramsFrom(value: string, prefix: "?" | "#"): URLSearchParams {
   const trimmed = value.startsWith(prefix) ? value.slice(1) : value;
@@ -40,7 +40,7 @@ export function authCallbackErrorMessage(
     return description;
   }
 
-  return "Sign-in failed. Request a new magic link.";
+  return "Inloggningen misslyckades. Begär en ny magisk länk.";
 }
 
 export function authCallbackCode(search: string): string | null {

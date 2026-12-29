@@ -1,6 +1,6 @@
 # ShareLinks
 
-Community site for sharing, tagging, and voting on links. The app is a Next.js scaffold with Supabase Auth and a Postgres schema protected by row-level security.
+Community site for sharing, tagging, and voting on links. The app is a Next.js frontend on top of Supabase Auth and a Postgres schema protected by row-level security. The UI is in Swedish.
 
 ## Requirements
 
@@ -26,7 +26,7 @@ For magic-link sign-in, put your project URL and anon key in `.env.local`. In th
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). Enter an email address to receive a sign-in link, then use **Sign out** to end the session.
+Open [http://localhost:3000](http://localhost:3000). Signed-out visitors can read the feed. Sign in with a magic link to post, vote, report, or delete your own links.
 
 ```bash
 npm run lint
@@ -50,12 +50,13 @@ Rules of note:
 
 ## Link functions
 
-The frontend can call these Postgres RPCs with the anon key and the signed-in user's session. They run as the caller (`security invoker`); no service role key is used. TypeScript wrappers live in `lib/links.ts`.
+The frontend calls these Postgres RPCs with the anon key and the signed-in user's session. They run as the caller (`security invoker`); no service role key is used. TypeScript wrappers live in `lib/links.ts`.
 
 - `create_link(url, title, description, tags)` — signed-in users only. Normalizes the URL, stores the link, and attaches tags in one transaction. Internationalized hosts such as `https://www.åäö.se` are saved in punycode. If a tag is invalid, the link is not kept.
 - `delete_own_link(link_id)` — deletes the caller's own link.
-- `list_links(sort, tag, search, limit, offset)` — public. `sort` is `latest`, `top`, or `trending`. `tag` and `search` can be combined with any sort. Search matches title, description, and URL; `%`, `_`, and `\` are treated as literal characters. `limit` is 1–50. Each row includes `tags` and `total_count`.
+- `list_links(sort, tag, search, limit, offset)` — public. `sort` is `latest`, `top`, or `trending`. `tag` and `search` can be combined with any sort. Search matches title, description, and URL; `%`, `_`, and `\` are treated as literal characters. `limit` is 1–50. Each row includes `tags` and `total_count`. If `offset` is past the last matching row, the function returns no rows, so `listLinks` reports `total` 0. The feed keeps the previously loaded total in that case.
 - `report_link(link_id, reason)` — signed-in users only.
+- `set_own_vote(link_id, value)` — signed-in users only.
 
 URL normalization trims the input, lowercases the scheme and host, converts internationalized labels to punycode, drops default ports, and turns an empty path into `/`. Only `http` and `https` are accepted.
 
@@ -69,7 +70,7 @@ A newer link outranks an older link with the same score. An old link with a nega
 
 ## Tests
 
-The automated tests run against local PostgreSQL. They load `tests/auth-stub.sql`, which provides `auth.users`, `auth.uid()`, and the `anon` / `authenticated` roles.
+The automated tests run against local PostgreSQL. They load `tests/auth-stub.sql`, which provides `auth.users`, `auth.uid()`, and the `anon` / `authenticated` roles. Frontend helpers are covered in `tests/frontend.test.mjs`.
 
 Start Postgres, then:
 
@@ -83,4 +84,4 @@ If you use local Supabase instead, apply the same migrations there. The stub is 
 
 ## Out of scope
 
-The link feed UI, create/report forms, and rate limiting are not part of this step. Hosting on Vercel comes later.
+Comments, link previews, bookmarks, admin view, username editing, and rate limiting are not part of this step. Hosting on Vercel comes later.

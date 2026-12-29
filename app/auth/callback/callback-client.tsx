@@ -10,7 +10,7 @@ import { getBrowserSupabaseClient } from "@/lib/supabase";
 
 export function AuthCallbackClient() {
   const router = useRouter();
-  const [message, setMessage] = useState("Finishing sign-in…");
+  const [message, setMessage] = useState("Slutför inloggning…");
 
   useEffect(() => {
     const errorMessage = authCallbackErrorMessage(
@@ -24,7 +24,7 @@ export function AuthCallbackClient() {
 
     const maybeClient = getBrowserSupabaseClient();
     if (!maybeClient) {
-      queueMicrotask(() => setMessage("Supabase is not configured."));
+      queueMicrotask(() => setMessage("Supabase är inte konfigurerat."));
       return;
     }
     const client = maybeClient;
@@ -48,7 +48,7 @@ export function AuthCallbackClient() {
           return;
         }
         if (!data.session) {
-          setMessage("Missing sign-in code.");
+          setMessage("Inloggningskoden saknas.");
           return;
         }
       }

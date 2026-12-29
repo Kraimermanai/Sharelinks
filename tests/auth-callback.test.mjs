@@ -13,7 +13,7 @@ describe("auth callback errors", () => {
     );
     assert.equal(
       message,
-      "This sign-in link has expired or was already used. Request a new one.",
+      "Den här inloggningslänken har gått ut eller redan använts. Begär en ny.",
     );
   });
 
@@ -24,7 +24,7 @@ describe("auth callback errors", () => {
     );
     assert.equal(
       message,
-      "This sign-in link has expired or was already used. Request a new one.",
+      "Den här inloggningslänken har gått ut eller redan använts. Begär en ny.",
     );
   });
 
@@ -35,7 +35,7 @@ describe("auth callback errors", () => {
     );
     assert.equal(
       authCallbackErrorMessage("", "#error=access_denied"),
-      "Sign-in failed. Request a new magic link.",
+      "Inloggningen misslyckades. Begär en ny magisk länk.",
     );
   });
 
