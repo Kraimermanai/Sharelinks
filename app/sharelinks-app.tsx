@@ -10,6 +10,7 @@ import {
 } from "react";
 import Link from "next/link";
 import { AuthPanel } from "./auth-panel";
+import { UsernameLink } from "./username-link";
 import { useSession } from "./use-session";
 import { commentCountLabel, loadCommentCounts } from "@/lib/comments";
 import { swedishError } from "@/lib/errors";
@@ -778,7 +779,7 @@ function LinkCard({
           </p>
         ) : null}
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          {username} · {formatDate(link.created_at)}
+          <UsernameLink username={username} /> · {formatDate(link.created_at)}
         </p>
         <p className="text-sm">
           <Link

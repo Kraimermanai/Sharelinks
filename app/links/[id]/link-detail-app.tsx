@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AuthPanel } from "../../auth-panel";
+import { UsernameLink } from "../../username-link";
 import { useSession } from "../../use-session";
 import {
   createComment,
@@ -179,8 +180,8 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
                 </p>
               ) : null}
               <p className="text-sm text-zinc-600 dark:text-zinc-400">
-                {usernames[link.owner] ?? "okänd"} · {formatDate(link.created_at)}{" "}
-                · {link.score} poäng
+                <UsernameLink username={usernames[link.owner] ?? "okänd"} /> ·{" "}
+                {formatDate(link.created_at)} · {link.score} poäng
               </p>
               {link.tags.length > 0 ? (
                 <div className="flex flex-wrap gap-2">
@@ -385,7 +386,7 @@ function CommentItem({
   return (
     <li className="flex flex-col gap-2 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
       <p className="text-sm text-zinc-600 dark:text-zinc-400">
-        {username} · {formatDate(comment.created_at)}
+        <UsernameLink username={username} /> · {formatDate(comment.created_at)}
       </p>
       <p className="whitespace-pre-wrap break-words text-sm leading-6">
         {comment.body}

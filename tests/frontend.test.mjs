@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { isAvatarId, normalizeAvatar } from "../lib/avatars.ts";
 import { swedishError } from "../lib/errors.ts";
 import {
   applyListPage,
@@ -7,11 +8,13 @@ import {
   isCurrentFeedRequest,
   shouldApplyTagFilter,
 } from "../lib/feed.ts";
+import { profilePath } from "../lib/profile-path.ts";
 import { safeExternalUrl } from "../lib/safe-url.ts";
 import {
   parseTagInput,
   validateCommentBody,
   validateLinkForm,
+  validateProfileForm,
   validateReportReason,
   validateSearch,
 } from "../lib/validation.ts";
@@ -238,5 +241,64 @@ describe("Swedish backend errors", () => {
       ),
       "Du har redan rapporterat den här länken.",
     );
+  });
+
+  test("maps taken username and profile limit errors", () => {
+    assert.equal(
+      swedishError(
+        {
+          message:
+            'duplicate key value violates unique constraint "profiles_username_lower_key"',
+        },
+        "fallback",
+      ),
+      "Användarnamnet är upptaget.",
+    );
+    assert.equal(
+      swedishError({ message: "profiles_bio_len" }, "fallback"),
+      "Bion får vara högst 280 tecken.",
+    );
+    assert.equal(
+      swedishError({ message: "profiles_avatar_allowed" }, "fallback"),
+      "Välj en avatar från listan.",
+    );
+  });
+});
+
+describe("profile helpers", () => {
+  test("accepts a valid profile and trims fields", () => {
+    const result = validateProfileForm({
+      username: "  Alice_1  ",
+      display_name: "  Alice  ",
+      bio: "  Hej  ",
+      avatar: "owl",
+    });
+    assert.deepEqual(result.values, {
+      username: "Alice_1",
+      display_name: "Alice",
+      bio: "Hej",
+      avatar: "owl",
+    });
+  });
+
+  test("returns Swedish field errors for invalid profile values", () => {
+    const result = validateProfileForm({
+      username: "no spaces",
+      display_name: "n".repeat(51),
+      bio: "b".repeat(281),
+      avatar: "upload.png",
+    });
+    assert.equal(result.values, null);
+    assert.match(result.errors.username ?? "", /användarnamn/i);
+    assert.match(result.errors.display_name ?? "", /50/);
+    assert.match(result.errors.bio ?? "", /280/);
+    assert.match(result.errors.avatar ?? "", /avatar/i);
+  });
+
+  test("builds a profile path and normalizes unknown avatars", () => {
+    assert.equal(profilePath("Alice_1"), "/u/Alice_1");
+    assert.equal(isAvatarId("panda"), true);
+    assert.equal(isAvatarId("upload.png"), false);
+    assert.equal(normalizeAvatar("nope"), "fox");
   });
 });

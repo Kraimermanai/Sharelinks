@@ -3,6 +3,7 @@
 import { FormEvent, useState } from "react";
 import { googleSignInErrorMessage } from "@/lib/auth-callback";
 import { getBrowserSupabaseClient } from "@/lib/supabase";
+import { UsernameLink } from "./username-link";
 import type { SessionState } from "./use-session";
 
 export function AuthPanel({ session }: { session: SessionState }) {
@@ -84,7 +85,8 @@ export function AuthPanel({ session }: { session: SessionState }) {
     return (
       <div className="flex flex-col gap-2 sm:items-end">
         <p className="text-sm text-zinc-700 dark:text-zinc-300">
-          Inloggad som {session.username ?? "okänd användare"}
+          Inloggad som{" "}
+          <UsernameLink username={session.username ?? "okänd användare"} />
           {session.email ? ` (${session.email})` : ""}.
         </p>
         <button

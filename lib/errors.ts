@@ -91,6 +91,31 @@ export function swedishError(error: unknown, fallback: string): string {
   if (lower.includes("vote value must be")) {
     return "Rösten kunde inte sparas.";
   }
+  if (
+    lower.includes("profiles_username_lower_key") ||
+    lower.includes("profiles_username_key") ||
+    (lower.includes("duplicate key") && lower.includes("username"))
+  ) {
+    return "Användarnamnet är upptaget.";
+  }
+  if (
+    lower.includes("profiles_username_len") ||
+    lower.includes("profiles_username_format")
+  ) {
+    return "Användarnamnet måste vara 3–32 tecken och får bara innehålla a–z, A–Z, 0–9 och understreck.";
+  }
+  if (lower.includes("profiles_display_name_len")) {
+    return "Visningsnamnet får vara högst 50 tecken.";
+  }
+  if (lower.includes("profiles_bio_len")) {
+    return "Bion får vara högst 280 tecken.";
+  }
+  if (lower.includes("profiles_avatar_allowed")) {
+    return "Välj en avatar från listan.";
+  }
+  if (lower.includes("profile not found or not owned")) {
+    return "Du kan bara ändra din egen profil.";
+  }
 
   return fallback;
 }
