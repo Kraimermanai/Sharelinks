@@ -89,13 +89,36 @@ export async function listLinks(
   if (error) {
     throw error;
   }
-  const items = (data ?? []) as ListedLink[];
+  const items = ((data ?? []) as ListedLink[]).map((item) => ({
+    ...item,
+    tags: Array.isArray(item.tags) ? item.tags : [],
+    total_count: Number(item.total_count) || 0,
+    score: Number(item.score) || 0,
+  }));
   return {
     items,
+    // An offset past the last row returns no items, so total_count is missing
+    // and this becomes 0. Callers that paginate must keep the previous total.
     total: items[0]?.total_count ?? 0,
     limit,
     offset,
   };
+}
+
+export async function setOwnVote(
+  linkId: string,
+  value: -1 | 0 | 1,
+  client?: SupabaseClient | null,
+) {
+  const supabase = requireClient(client);
+  const { data, error } = await supabase.rpc("set_own_vote", {
+    p_link_id: linkId,
+    p_value: value,
+  });
+  if (error) {
+    throw error;
+  }
+  return data;
 }
 
 export async function reportLink(

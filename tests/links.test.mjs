@@ -414,6 +414,15 @@ describe("list_links sorting, pagination, tag filter, and search", () => {
     assert.equal(stillThere.rows[0].n, 3);
   });
 
+  test("returns no rows when the offset is past the last result", async () => {
+    const { rows } = await asAnon((client) =>
+      client.query(
+        "select id, total_count from public.list_links('latest', null, null, 20, 3)",
+      ),
+    );
+    assert.equal(rows.length, 0);
+  });
+
   test("rejects invalid sort, limit, and offset", async () => {
     await expectFailure(
       asAnon((client) => client.query("select * from public.list_links('hot')")),

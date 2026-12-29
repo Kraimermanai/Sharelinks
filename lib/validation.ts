@@ -1,0 +1,124 @@
+export const TITLE_MAX = 200;
+export const DESCRIPTION_MAX = 2000;
+export const URL_MIN = 10;
+export const URL_MAX = 2048;
+export const TAG_MAX = 32;
+export const TAGS_PER_LINK_MAX = 10;
+export const SEARCH_MAX = 200;
+export const REPORT_REASON_MAX = 500;
+
+const TAG_FORMAT = /^[a-z0-9åäö]+(?:-[a-z0-9åäö]+)*$/;
+
+export type LinkFormInput = {
+  url: string;
+  title: string;
+  description: string;
+  tags: string;
+};
+
+export type LinkFormValues = {
+  url: string;
+  title: string;
+  description: string;
+  tags: string[];
+};
+
+export type FieldErrors = Partial<Record<keyof LinkFormInput, string>>;
+
+export function parseTagInput(raw: string): string[] {
+  const seen = new Set<string>();
+  const tags: string[] = [];
+  for (const part of raw.split(",")) {
+    const name = part.trim().toLowerCase();
+    if (!name || seen.has(name)) {
+      continue;
+    }
+    seen.add(name);
+    tags.push(name);
+  }
+  return tags;
+}
+
+export function validateLinkForm(input: LinkFormInput): {
+  values: LinkFormValues | null;
+  errors: FieldErrors;
+} {
+  const errors: FieldErrors = {};
+  const url = input.url.trim();
+  const title = input.title.trim();
+  const description = input.description;
+  const tags = parseTagInput(input.tags);
+
+  if (!url) {
+    errors.url = "Ange en URL.";
+  } else if (url.length < URL_MIN || url.length > URL_MAX) {
+    errors.url = `URL:en måste vara ${URL_MIN}–${URL_MAX} tecken.`;
+  } else if (!/^https?:\/\//i.test(url) || /\s/.test(url)) {
+    errors.url = "URL:en måste börja med http:// eller https://.";
+  } else {
+    try {
+      const parsed = new URL(url);
+      if (
+        (parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
+        !parsed.hostname
+      ) {
+        errors.url = "URL:en är ogiltig.";
+      }
+    } catch {
+      errors.url = "URL:en är ogiltig.";
+    }
+  }
+
+  if (!title) {
+    errors.title = "Ange en titel.";
+  } else if (title.length > TITLE_MAX) {
+    errors.title = `Titeln får vara högst ${TITLE_MAX} tecken.`;
+  }
+
+  if (description.length > DESCRIPTION_MAX) {
+    errors.description = `Beskrivningen får vara högst ${DESCRIPTION_MAX} tecken.`;
+  }
+
+  if (tags.length > TAGS_PER_LINK_MAX) {
+    errors.tags = `En länk kan ha högst ${TAGS_PER_LINK_MAX} taggar.`;
+  } else {
+    for (const tag of tags) {
+      if (tag.length > TAG_MAX) {
+        errors.tags = `Varje tagg får vara högst ${TAG_MAX} tecken.`;
+        break;
+      }
+      if (!TAG_FORMAT.test(tag)) {
+        errors.tags =
+          "Taggar får bara innehålla a–z, 0–9, å, ä, ö och bindestreck.";
+        break;
+      }
+    }
+  }
+
+  if (Object.keys(errors).length > 0) {
+    return { values: null, errors };
+  }
+
+  return {
+    values: { url, title, description, tags },
+    errors: {},
+  };
+}
+
+export function validateSearch(raw: string): string | null {
+  if (raw.trim().length > SEARCH_MAX) {
+    return `Sökningen får vara högst ${SEARCH_MAX} tecken.`;
+  }
+  return null;
+}
+
+export function validateReportReason(raw: string): string | null {
+  const reason = raw.trim();
+  if (!reason) {
+    return "Ange en anledning.";
+  }
+  if (reason.length > REPORT_REASON_MAX) {
+    return `Anledningen får vara högst ${REPORT_REASON_MAX} tecken.`;
+  }
+  return null;
+}

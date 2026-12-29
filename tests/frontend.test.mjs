@@ -1,0 +1,198 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import { swedishError } from "../lib/errors.ts";
+import {
+  applyListPage,
+  emptyFeedState,
+  isCurrentFeedRequest,
+  shouldApplyTagFilter,
+} from "../lib/feed.ts";
+import { safeExternalUrl } from "../lib/safe-url.ts";
+import {
+  parseTagInput,
+  validateLinkForm,
+  validateReportReason,
+  validateSearch,
+} from "../lib/validation.ts";
+import {
+  applyVoteToScore,
+  nextVoteValue,
+  scoreAfterVoteSave,
+} from "../lib/vote.ts";
+
+function listed(id, total, score = 0) {
+  return {
+    id,
+    owner: "owner",
+    url: "https://example.com/",
+    title: id,
+    description: "",
+    score,
+    created_at: "2026-12-29T00:00:00Z",
+    tags: [],
+    total_count: total,
+  };
+}
+
+describe("feed pagination", () => {
+  test("keeps the previous total when offset is past the last result", () => {
+    const previous = {
+      items: [listed("a", 2), listed("b", 2)],
+      total: 2,
+      reachedEnd: false,
+    };
+    const next = applyListPage(previous, {
+      items: [],
+      total: 0,
+      limit: 20,
+      offset: 2,
+    });
+    assert.equal(next.total, 2);
+    assert.equal(next.items.length, 2);
+    assert.equal(next.reachedEnd, true);
+  });
+
+  test("treats an empty first page as a real empty result", () => {
+    const next = applyListPage(emptyFeedState(), {
+      items: [],
+      total: 0,
+      limit: 20,
+      offset: 0,
+    });
+    assert.equal(next.total, 0);
+    assert.equal(next.items.length, 0);
+    assert.equal(next.reachedEnd, true);
+  });
+
+  test("appends a later page and stops when every row is loaded", () => {
+    const first = applyListPage(emptyFeedState(), {
+      items: [listed("a", 3), listed("b", 3)],
+      total: 3,
+      limit: 2,
+      offset: 0,
+    });
+    assert.equal(first.reachedEnd, false);
+    const second = applyListPage(first, {
+      items: [listed("c", 3)],
+      total: 3,
+      limit: 2,
+      offset: 2,
+    });
+    assert.deepEqual(
+      second.items.map((item) => item.id),
+      ["a", "b", "c"],
+    );
+    assert.equal(second.total, 3);
+    assert.equal(second.reachedEnd, true);
+  });
+
+  test("does not reload when the already active tag is clicked", () => {
+    assert.equal(shouldApplyTagFilter("nyheter", "nyheter"), false);
+    assert.equal(shouldApplyTagFilter("nyheter", "sverige"), true);
+    assert.equal(shouldApplyTagFilter("", ""), false);
+  });
+
+  test("ignores a stale feed or extras response", () => {
+    assert.equal(isCurrentFeedRequest(3, 3), true);
+    assert.equal(isCurrentFeedRequest(3, 4), false);
+  });
+});
+
+describe("link form validation", () => {
+  test("accepts a valid link and normalizes tags", () => {
+    const result = validateLinkForm({
+      url: " https://example.com/artikel ",
+      title: "  En titel  ",
+      description: "Text",
+      tags: "Nyheter, åland, nyheter",
+    });
+    assert.equal(result.errors.url, undefined);
+    assert.deepEqual(result.values, {
+      url: "https://example.com/artikel",
+      title: "En titel",
+      description: "Text",
+      tags: ["nyheter", "åland"],
+    });
+  });
+
+  test("returns field errors for empty, unsafe, and invalid values", () => {
+    const result = validateLinkForm({
+      url: "javascript:alert(1)",
+      title: "   ",
+      description: "x".repeat(2001),
+      tags: "inte giltig, ok_tag",
+    });
+    assert.equal(result.values, null);
+    assert.match(result.errors.url ?? "", /http/);
+    assert.match(result.errors.title ?? "", /titel/i);
+    assert.match(result.errors.description ?? "", /2000/);
+    assert.match(result.errors.tags ?? "", /Taggar/);
+  });
+
+  test("rejects more than ten tags", () => {
+    const tags = Array.from({ length: 11 }, (_, index) => `t${index}`).join(",");
+    const result = validateLinkForm({
+      url: "https://example.com/",
+      title: "Titel",
+      description: "",
+      tags,
+    });
+    assert.match(result.errors.tags ?? "", /10/);
+  });
+
+  test("parses comma-separated tags and drops blanks", () => {
+    assert.deepEqual(parseTagInput(" a, ,B, a "), ["a", "b"]);
+  });
+
+  test("validates search length and report reasons", () => {
+    assert.equal(validateSearch("ok"), null);
+    assert.match(validateSearch("x".repeat(201)) ?? "", /200/);
+    assert.match(validateReportReason("   ") ?? "", /anledning/i);
+    assert.equal(validateReportReason("spam"), null);
+  });
+});
+
+describe("voting helpers", () => {
+  test("changes, keeps, and undoes a vote", () => {
+    assert.equal(nextVoteValue(0, 1), 1);
+    assert.equal(nextVoteValue(1, 1), 0);
+    assert.equal(nextVoteValue(1, -1), -1);
+    assert.equal(nextVoteValue(-1, -1), 0);
+  });
+
+  test("updates the visible score from the previous and next vote", () => {
+    assert.equal(applyVoteToScore(0, 0, 1), 1);
+    assert.equal(applyVoteToScore(1, 1, 0), 0);
+    assert.equal(applyVoteToScore(1, 1, -1), -1);
+  });
+
+  test("keeps the optimistic score when a saved vote cannot be refreshed", () => {
+    assert.equal(scoreAfterVoteSave(1, 4), 4);
+    assert.equal(scoreAfterVoteSave(1, null), 1);
+  });
+});
+
+describe("safe external URLs", () => {
+  test("allows http and https and rejects other schemes", () => {
+    assert.equal(
+      safeExternalUrl("https://example.com/a"),
+      "https://example.com/a",
+    );
+    assert.equal(safeExternalUrl("javascript:alert(1)"), null);
+    assert.equal(safeExternalUrl("https://example.com/\nattack"), null);
+  });
+});
+
+describe("Swedish backend errors", () => {
+  test("maps known backend messages", () => {
+    assert.equal(
+      swedishError({ message: "not authenticated" }, "fallback"),
+      "Logga in för att fortsätta.",
+    );
+    assert.equal(
+      swedishError({ message: "title is required" }, "fallback"),
+      "Titeln måste vara 1–200 tecken.",
+    );
+    assert.equal(swedishError({ message: "something else" }, "fallback"), "fallback");
+  });
+});
