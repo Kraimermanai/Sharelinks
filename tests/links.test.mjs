@@ -205,8 +205,8 @@ describe("create_link and delete_own_link", () => {
       [created.rows[0].id],
     );
     assert.deepEqual(
-      tags.rows.map((row) => row.name),
-      ["news", "åland"],
+      tags.rows.map((row) => row.name).sort(),
+      ["news", "åland"].sort(),
     );
   });
 
