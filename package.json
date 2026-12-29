@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "bash scripts/setup-test-db.sh && node --test tests/db.test.mjs"
+    "test": "bash scripts/setup-test-db.sh && node --test --test-concurrency=1 tests/*.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.121.0",
