@@ -1,23 +1,24 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
-import { safeInternalPath } from "@/lib/safe-redirect";
+import { useRouter } from "next/navigation";
+import {
+  authCallbackCode,
+  authCallbackErrorMessage,
+} from "@/lib/auth-callback";
 import { getBrowserSupabaseClient } from "@/lib/supabase";
 
 export function AuthCallbackClient() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const errorDescription = searchParams.get("error_description");
-  const [message, setMessage] = useState(
-    errorDescription ?? "Finishing sign-in…",
-  );
+  const [message, setMessage] = useState("Finishing sign-in…");
 
   useEffect(() => {
-    const nextPath = safeInternalPath(searchParams.get("next"));
-    const code = searchParams.get("code");
-
-    if (errorDescription) {
+    const errorMessage = authCallbackErrorMessage(
+      window.location.search,
+      window.location.hash,
+    );
+    if (errorMessage) {
+      queueMicrotask(() => setMessage(errorMessage));
       return;
     }
 
@@ -27,6 +28,7 @@ export function AuthCallbackClient() {
       return;
     }
     const client = maybeClient;
+    const code = authCallbackCode(window.location.search);
 
     let cancelled = false;
 
@@ -50,14 +52,14 @@ export function AuthCallbackClient() {
           return;
         }
       }
-      router.replace(nextPath);
+      router.replace("/");
     }
 
     void finish();
     return () => {
       cancelled = true;
     };
-  }, [errorDescription, router, searchParams]);
+  }, [router]);
 
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-2xl flex-col justify-center px-6 py-16">

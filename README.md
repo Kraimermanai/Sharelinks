@@ -48,6 +48,25 @@ Rules of note:
 - Deleting a link cascades to its votes, tag joins, and reports.
 - The feed (`profiles`, `links`, `votes`, `tags`, `link_tags`) is publicly readable. Reports are readable only by the reporter.
 
+## Link functions
+
+The frontend can call these Postgres RPCs with the anon key and the signed-in user's session. They run as the caller (`security invoker`); no service role key is used. TypeScript wrappers live in `lib/links.ts`.
+
+- `create_link(url, title, description, tags)` — signed-in users only. Normalizes the URL, stores the link, and attaches tags in one transaction. Internationalized hosts such as `https://www.åäö.se` are saved in punycode. If a tag is invalid, the link is not kept.
+- `delete_own_link(link_id)` — deletes the caller's own link.
+- `list_links(sort, tag, search, limit, offset)` — public. `sort` is `latest`, `top`, or `trending`. `tag` and `search` can be combined with any sort. Search matches title, description, and URL; `%`, `_`, and `\` are treated as literal characters. `limit` is 1–50. Each row includes `tags` and `total_count`.
+- `report_link(link_id, reason)` — signed-in users only.
+
+URL normalization trims the input, lowercases the scheme and host, converts internationalized labels to punycode, drops default ports, and turns an empty path into `/`. Only `http` and `https` are accepted.
+
+Trending score:
+
+```
+score - (age in seconds / 86400)
+```
+
+A newer link outranks an older link with the same score. An old link with a negative score sinks further as it ages.
+
 ## Tests
 
 The automated tests run against local PostgreSQL. They load `tests/auth-stub.sql`, which provides `auth.users`, `auth.uid()`, and the `anon` / `authenticated` roles.
@@ -64,4 +83,4 @@ If you use local Supabase instead, apply the same migrations there. The stub is 
 
 ## Out of scope
 
-Creating, listing, and sorting links, search, trending, and rate limiting are not part of this step. Hosting on Vercel comes later.
+The link feed UI, create/report forms, and rate limiting are not part of this step. Hosting on Vercel comes later.

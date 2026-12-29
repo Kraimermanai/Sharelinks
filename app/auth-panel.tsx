@@ -91,10 +91,14 @@ export function AuthPanel() {
       return;
     }
     setPending(true);
-    await supabase.auth.signOut();
-    setPending(false);
-    setSession({ status: "signed-out" });
     setMessage(null);
+    const { error } = await supabase.auth.signOut();
+    setPending(false);
+    if (error) {
+      setMessage(error.message);
+      return;
+    }
+    setSession({ status: "signed-out" });
   }
 
   if (session.status === "loading") {
@@ -124,6 +128,9 @@ export function AuthPanel() {
         >
           Sign out
         </button>
+        {message ? (
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">{message}</p>
+        ) : null}
       </div>
     );
   }
