@@ -6,6 +6,7 @@ export const TAG_MAX = 32;
 export const TAGS_PER_LINK_MAX = 10;
 export const SEARCH_MAX = 200;
 export const REPORT_REASON_MAX = 500;
+export const COMMENT_MAX = 2000;
 
 const TAG_FORMAT = /^[a-z0-9åäö]+(?:-[a-z0-9åäö]+)*$/;
 
@@ -119,6 +120,17 @@ export function validateReportReason(raw: string): string | null {
   }
   if (reason.length > REPORT_REASON_MAX) {
     return `Anledningen får vara högst ${REPORT_REASON_MAX} tecken.`;
+  }
+  return null;
+}
+
+export function validateCommentBody(raw: string): string | null {
+  const body = raw.trim();
+  if (!body) {
+    return "Skriv en kommentar.";
+  }
+  if (body.length > COMMENT_MAX) {
+    return `Kommentaren får vara högst ${COMMENT_MAX} tecken.`;
   }
   return null;
 }

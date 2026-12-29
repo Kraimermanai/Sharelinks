@@ -67,6 +67,18 @@ export function swedishError(error: unknown, fallback: string): string {
   if (lower.includes("rate limit exceeded for reports")) {
     return "Du har nått gränsen för att rapportera länkar. Försök igen senare.";
   }
+  if (lower.includes("rate limit exceeded for comments")) {
+    return "Du har nått gränsen för att kommentera. Försök igen senare.";
+  }
+  if (
+    lower.includes("comment is required") ||
+    lower.includes("comments_body_len")
+  ) {
+    return "Kommentaren måste vara 1–2000 tecken.";
+  }
+  if (lower.includes("comment not found or not owned")) {
+    return "Du kan bara ta bort dina egna kommentarer.";
+  }
   if (lower.includes("link not found or not owned")) {
     return "Du kan bara ta bort dina egna länkar.";
   }

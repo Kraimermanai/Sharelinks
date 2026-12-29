@@ -8,9 +8,12 @@ import {
   useRef,
   useState,
 } from "react";
+import Link from "next/link";
 import { AuthPanel } from "./auth-panel";
 import { useSession } from "./use-session";
+import { commentCountLabel, loadCommentCounts } from "@/lib/comments";
 import { swedishError } from "@/lib/errors";
+import { formatDate } from "@/lib/format-date";
 import {
   applyListPage,
   emptyFeedState,
@@ -56,17 +59,6 @@ const SORTS: { value: LinkSort; label: string }[] = [
   { value: "trending", label: "Trending" },
 ];
 
-function formatDate(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return "";
-  }
-  return new Intl.DateTimeFormat("sv-SE", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(date);
-}
-
 function promptSignIn(message: string) {
   const target = document.getElementById("logga-in");
   target?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -93,6 +85,9 @@ export function ShareLinksApp() {
   const [feedError, setFeedError] = useState<string | null>(null);
   const [usernames, setUsernames] = useState<Record<string, string>>({});
   const [ownVotes, setOwnVotes] = useState<Record<string, VoteValue>>({});
+  const [commentCounts, setCommentCounts] = useState<Record<string, number>>(
+    {},
+  );
   const [tagNames, setTagNames] = useState<string[]>([]);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -106,7 +101,7 @@ export function ShareLinksApp() {
       replace: boolean,
       startedRequest: number,
     ) => {
-      const [names, votes] = await Promise.all([
+      const [names, votes, counts] = await Promise.all([
         loadUsernames(items.map((item) => item.owner)),
         userId
           ? loadOwnVotes(
@@ -114,12 +109,16 @@ export function ShareLinksApp() {
               items.map((item) => item.id),
             )
           : Promise.resolve({}),
+        loadCommentCounts(items.map((item) => item.id)).catch(() => ({})),
       ]);
       if (!isCurrentFeedRequest(startedRequest, requestId.current)) {
         return;
       }
       setUsernames((current) => (replace ? names : { ...current, ...names }));
       setOwnVotes((current) => (replace ? votes : { ...current, ...votes }));
+      setCommentCounts((current) =>
+        replace ? counts : { ...current, ...counts },
+      );
     },
     [userId],
   );
@@ -270,7 +269,7 @@ export function ShareLinksApp() {
         <div className="flex flex-col gap-2">
           <h1 className="text-3xl font-semibold tracking-tight">ShareLinks</h1>
           <p className="max-w-xl text-zinc-600 dark:text-zinc-400">
-            Dela, tagga och rösta på länkar. Utloggade kan läsa flödet.
+            Dela, tagga, rösta och kommentera länkar. Utloggade kan läsa flödet.
           </p>
         </div>
         <AuthPanel session={session} />
@@ -403,6 +402,7 @@ export function ShareLinksApp() {
                   key={link.id}
                   link={link}
                   username={usernames[link.owner] ?? "okänd"}
+                  commentCount={commentCounts[link.id] ?? 0}
                   ownVote={ownVotes[link.id] ?? 0}
                   signedIn={signedIn}
                   isOwner={userId === link.owner}
@@ -450,7 +450,8 @@ export function ShareLinksApp() {
 
       {!configured ? null : session.status === "signed-out" ? (
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          Logga in för att publicera, rösta, rapportera eller ta bort egna länkar.
+          Logga in för att publicera, rösta, kommentera, rapportera eller ta
+          bort egna länkar.
         </p>
       ) : null}
     </div>
@@ -595,6 +596,7 @@ function PostLinkForm({
 function LinkCard({
   link,
   username,
+  commentCount,
   ownVote,
   signedIn,
   isOwner,
@@ -606,6 +608,7 @@ function LinkCard({
 }: {
   link: ListedLink;
   username: string;
+  commentCount: number;
   ownVote: VoteValue;
   signedIn: boolean;
   isOwner: boolean;
@@ -776,6 +779,14 @@ function LinkCard({
         ) : null}
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
           {username} · {formatDate(link.created_at)}
+        </p>
+        <p className="text-sm">
+          <Link
+            href={`/links/${link.id}`}
+            className="underline-offset-2 hover:underline"
+          >
+            {commentCountLabel(commentCount)}
+          </Link>
         </p>
         {link.tags.length > 0 ? (
           <div className="flex flex-wrap gap-2">
