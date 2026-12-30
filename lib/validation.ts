@@ -11,6 +11,8 @@ export const USERNAME_MIN = 3;
 export const USERNAME_MAX = 32;
 export const DISPLAY_NAME_MAX = 50;
 export const BIO_MAX = 280;
+export const GROUP_NAME_MAX = 80;
+export const GROUPS_PER_SHARE_MAX = 10;
 
 const USERNAME_FORMAT = /^[A-Za-z0-9_]+$/;
 const ALLOWED_AVATARS = new Set([
@@ -134,6 +136,31 @@ export function validateReportReason(raw: string): string | null {
   }
   if (reason.length > REPORT_REASON_MAX) {
     return `Anledningen får vara högst ${REPORT_REASON_MAX} tecken.`;
+  }
+  return null;
+}
+
+export function validateGroupName(raw: string): string | null {
+  const name = raw.trim();
+  if (!name) {
+    return "Ange ett gruppnamn.";
+  }
+  if (name.length > GROUP_NAME_MAX) {
+    return `Gruppnamnet får vara högst ${GROUP_NAME_MAX} tecken.`;
+  }
+  return null;
+}
+
+export function validateMemberUsername(raw: string): string | null {
+  const username = raw.trim();
+  if (!username) {
+    return "Ange ett användarnamn.";
+  }
+  if (username.length < USERNAME_MIN || username.length > USERNAME_MAX) {
+    return `Användarnamnet måste vara ${USERNAME_MIN}–${USERNAME_MAX} tecken.`;
+  }
+  if (!USERNAME_FORMAT.test(username)) {
+    return "Användarnamnet får bara innehålla a–z, A–Z, 0–9 och understreck.";
   }
   return null;
 }

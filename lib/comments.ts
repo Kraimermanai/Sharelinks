@@ -29,11 +29,12 @@ export async function loadLink(
   score: number;
   created_at: string;
   tags: string[];
+  group_id: string | null;
 } | null> {
   const supabase = requireClient(client);
   const { data, error } = await supabase
     .from("links")
-    .select("id, owner, url, title, description, score, created_at")
+    .select("id, owner, url, title, description, score, created_at, group_id")
     .eq("id", linkId)
     .maybeSingle();
   if (error) {
@@ -72,6 +73,7 @@ export async function loadLink(
     score: Number(data.score) || 0,
     created_at: data.created_at,
     tags,
+    group_id: data.group_id ?? null,
   };
 }
 

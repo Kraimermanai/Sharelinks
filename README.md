@@ -45,10 +45,10 @@ Rules of note:
 - Signing up, including the first Google sign-in, creates a profile automatically. The generated username is random, unique case-insensitively, and is not taken from the email address or Google profile name. Username collisions are retried so signup still succeeds.
 - Public profiles live at `/u/[username]`. They show username, optional display name, short bio, a preset avatar, and that user's public links. Email and Google profile data are not stored on `profiles`. Only the owner may edit their profile, including the username. Avatar must be one of `fox`, `owl`, `cat`, `bear`, `rabbit`, `panda`.
 - `links.score` is maintained by a trigger from the vote sum. Concurrent votes on the same link take a row lock so the stored score stays correct. Owners cannot write `score` or `created_at`.
-- Signed-in users set, change, or remove their own vote with `set_own_vote(link_id, value)`. Pass `1`, `-1`, or `0` to remove. Votes remain publicly readable. Direct table upsert is not granted.
+- Signed-in users set, change, or remove their own vote with `set_own_vote(link_id, value)`. Pass `1`, `-1`, or `0` to remove. Votes on public links remain publicly readable. Votes on group copies are readable only by current members. Direct table upsert is not granted.
 - Deleting a link cascades to its votes, tag joins, reports, and comments.
 - Comments are plain text, oldest first, with no threads and no editing. Only the author may delete a comment.
-- The feed (`profiles`, `links`, `votes`, `tags`, `link_tags`, `comments`) is publicly readable. Reports are readable only by the reporter.
+- Public links and their votes, tag joins, and comments are publicly readable. Group copies and their votes, comments, tag joins, and reports are readable only by current group members. Reports are otherwise readable only by the reporter.
 - A signed-in user may report a given link only once.
 - New links, new tags, reports, and comments are rate-limited per user in the database over a rolling 24-hour window: 10 links, 100 new tags, 20 reports, and 50 comments. Reusing an existing tag does not count. The counters live in `rate_limit_events`, which clients cannot read or write. Deleting a link, report, or comment does not restore quota. Direct table inserts hit the same triggers as the RPCs.
 
@@ -58,7 +58,7 @@ The frontend calls these Postgres RPCs with the anon key and the signed-in user'
 
 - `create_link(url, title, description, tags)` — signed-in users only. Normalizes the URL, stores the link, and attaches tags in one transaction. Internationalized hosts such as `https://www.åäö.se` are saved in punycode. If a tag is invalid, the link is not kept.
 - `delete_own_link(link_id)` — deletes the caller's own link.
-- `list_links(sort, tag, search, limit, offset)` — public. `sort` is `latest`, `top`, or `trending`. `tag` and `search` can be combined with any sort. Search matches title, description, and URL; `%`, `_`, and `\` are treated as literal characters. `limit` is 1–50. Each row includes `tags` and `total_count`. If `offset` is past the last matching row, the function returns no rows, so `listLinks` reports `total` 0. The feed keeps the previously loaded total in that case.
+- `list_links(sort, tag, search, limit, offset)` — public. Returns only links with `group_id` null. `sort` is `latest`, `top`, or `trending`. `tag` and `search` can be combined with any sort. Search matches title, description, and URL; `%`, `_`, and `\` are treated as literal characters. `limit` is 1–50. Each row includes `tags` and `total_count`. If `offset` is past the last matching row, the function returns no rows, so `listLinks` reports `total` 0. The feed keeps the previously loaded total in that case.
 - `report_link(link_id, reason)` — signed-in users only. A second report of the same link by the same user is rejected.
 - `set_own_vote(link_id, value)` — signed-in users only.
 - `create_comment(link_id, body)` — signed-in users only. Stores trimmed plain text.
@@ -133,6 +133,20 @@ The repository contains no Google or Supabase secrets. Create the OAuth client y
 3. Deploy. After the first deploy, copy the Vercel URL back into the Supabase Site URL and Redirect URLs if it was not known earlier.
 4. Confirm that a magic link and a Google sign-in both return to `/auth/callback` on the deployed origin.
 
+## Private groups
+
+Signed-in users can create a group, and the owner adds or removes members by username. Group names and member lists are visible only to current members.
+
+A link can be shared to one or more groups. Each group gets a separate copy, so votes, comments, and reports never leak between groups or into the public feed. Existing public links stay public (`links.group_id` is null).
+
+Group copies are hidden from non-members by row-level security on `links`, `votes`, `comments`, `link_tags`, `reports`, `groups`, and `group_members`. `list_links` also returns only public rows, so search and tag filtering cannot surface a group copy. Profile listings in the app likewise request only public links. Direct table reads by `anon` or a non-member return no group rows.
+
+The existing RPCs keep their signatures. After this migration is applied, the previous app can still create, list, vote on, and comment on public links. Apply `supabase/migrations/20261230120000_private_groups.sql` before deploying the matching frontend.
+
+Each group copy is a new link insert, so it counts toward the existing daily link cap. Tags, comments, and reports on group copies use the same caps as public links. Removing a member immediately hides that group's links, votes, comments, and reports from them. Deleting a group deletes its copies.
+
+New RPCs: `create_group`, `delete_own_group`, `add_group_member`, `remove_group_member`, `list_group_members`, `create_group_link`, `share_link_to_groups`, `list_group_links`.
+
 ## Out of scope
 
-Link previews, bookmarks, admin view, groups, and avatar image upload are not part of this step.
+Link previews, bookmarks, admin view, and avatar image upload are not part of this step.

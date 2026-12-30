@@ -116,6 +116,39 @@ export function swedishError(error: unknown, fallback: string): string {
   if (lower.includes("profile not found or not owned")) {
     return "Du kan bara ändra din egen profil.";
   }
+  if (
+    lower.includes("group name is required") ||
+    lower.includes("groups_name_len")
+  ) {
+    return "Gruppnamnet måste vara 1–80 tecken.";
+  }
+  if (lower.includes("group not found or not owned")) {
+    return "Du kan bara ändra grupper som du äger.";
+  }
+  if (lower.includes("group not found")) {
+    return "Gruppen finns inte eller så är du inte medlem.";
+  }
+  if (lower.includes("group owner cannot be removed")) {
+    return "Gruppägaren kan inte tas bort.";
+  }
+  if (lower.includes("user already in group")) {
+    return "Användaren är redan medlem i gruppen.";
+  }
+  if (lower.includes("user is not a group member")) {
+    return "Användaren är inte medlem i gruppen.";
+  }
+  if (lower.includes("user not found") || lower.includes("username is required")) {
+    return "Ingen användare med det namnet hittades.";
+  }
+  if (lower.includes("at least one group is required")) {
+    return "Välj minst en grupp.";
+  }
+  if (lower.includes("at most 10 groups")) {
+    return "En länk kan delas till högst 10 grupper.";
+  }
+  if (lower.includes("group_id cannot be changed")) {
+    return "En länks grupp kan inte ändras.";
+  }
 
   return fallback;
 }

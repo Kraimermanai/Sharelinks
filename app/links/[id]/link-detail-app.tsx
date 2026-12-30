@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AuthPanel } from "../../auth-panel";
+import { SiteNav } from "../../site-nav";
 import { UsernameLink } from "../../username-link";
 import { useSession } from "../../use-session";
 import {
@@ -113,6 +114,7 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
     <div className="mx-auto flex min-h-screen w-full max-w-3xl flex-col gap-8 px-4 py-8 sm:px-6 sm:py-12">
       <header className="flex flex-col gap-4 border-b border-zinc-200 pb-6 dark:border-zinc-800 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex flex-col gap-2">
+          <SiteNav />
           <p className="text-sm">
             <Link href="/" className="underline-offset-2 hover:underline">
               Tillbaka till flödet
@@ -183,6 +185,16 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
                 <UsernameLink username={usernames[link.owner] ?? "okänd"} /> ·{" "}
                 {formatDate(link.created_at)} · {link.score} poäng
               </p>
+              {link.group_id ? (
+                <p className="text-sm">
+                  <Link
+                    href={`/groups/${link.group_id}`}
+                    className="underline-offset-2 hover:underline"
+                  >
+                    Visa gruppen
+                  </Link>
+                </p>
+              ) : null}
               {link.tags.length > 0 ? (
                 <div className="flex flex-wrap gap-2">
                   {link.tags.map((name) => (

@@ -13,7 +13,9 @@ import { safeExternalUrl } from "../lib/safe-url.ts";
 import {
   parseTagInput,
   validateCommentBody,
+  validateGroupName,
   validateLinkForm,
+  validateMemberUsername,
   validateProfileForm,
   validateReportReason,
   validateSearch,
@@ -263,6 +265,21 @@ describe("Swedish backend errors", () => {
       "Välj en avatar från listan.",
     );
   });
+
+  test("maps group membership errors", () => {
+    assert.equal(
+      swedishError({ message: "group not found" }, "fallback"),
+      "Gruppen finns inte eller så är du inte medlem.",
+    );
+    assert.equal(
+      swedishError({ message: "user already in group" }, "fallback"),
+      "Användaren är redan medlem i gruppen.",
+    );
+    assert.equal(
+      swedishError({ message: "group owner cannot be removed" }, "fallback"),
+      "Gruppägaren kan inte tas bort.",
+    );
+  });
 });
 
 describe("profile helpers", () => {
@@ -293,6 +310,14 @@ describe("profile helpers", () => {
     assert.match(result.errors.display_name ?? "", /50/);
     assert.match(result.errors.bio ?? "", /280/);
     assert.match(result.errors.avatar ?? "", /avatar/i);
+  });
+
+  test("validates group names and member usernames", () => {
+    assert.equal(validateGroupName("  Hemligt  "), null);
+    assert.match(validateGroupName("   ") ?? "", /gruppnamn/i);
+    assert.match(validateGroupName("x".repeat(81)) ?? "", /80/);
+    assert.equal(validateMemberUsername("Alice_1"), null);
+    assert.match(validateMemberUsername("no spaces") ?? "", /användarnamn/i);
   });
 
   test("builds a profile path and normalizes unknown avatars", () => {

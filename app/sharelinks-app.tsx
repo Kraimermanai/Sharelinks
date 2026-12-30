@@ -10,6 +10,7 @@ import {
 } from "react";
 import Link from "next/link";
 import { AuthPanel } from "./auth-panel";
+import { SiteNav } from "./site-nav";
 import { UsernameLink } from "./username-link";
 import { useSession } from "./use-session";
 import { commentCountLabel, loadCommentCounts } from "@/lib/comments";
@@ -30,6 +31,12 @@ import {
   loadUsernames,
 } from "@/lib/feed-data";
 import {
+  createGroupLink,
+  listOwnGroups,
+  shareLinkToGroups,
+  type ShareGroup,
+} from "@/lib/groups";
+import {
   createLink,
   deleteOwnLink,
   listLinks,
@@ -41,6 +48,7 @@ import {
 import { displayHost, safeExternalUrl } from "@/lib/safe-url";
 import { getBrowserSupabaseClient } from "@/lib/supabase";
 import {
+  GROUPS_PER_SHARE_MAX,
   validateLinkForm,
   validateReportReason,
   validateSearch,
@@ -268,6 +276,7 @@ export function ShareLinksApp() {
     <div className="mx-auto flex min-h-screen w-full max-w-3xl flex-col gap-8 px-4 py-8 sm:px-6 sm:py-12">
       <header className="flex flex-col gap-4 border-b border-zinc-200 pb-6 dark:border-zinc-800 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex flex-col gap-2">
+          <SiteNav />
           <h1 className="text-3xl font-semibold tracking-tight">ShareLinks</h1>
           <p className="max-w-xl text-zinc-600 dark:text-zinc-400">
             Dela, tagga, rösta och kommentera länkar. Utloggade kan läsa flödet.
@@ -478,6 +487,34 @@ function PostLinkForm({
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
+  const [groups, setGroups] = useState<ShareGroup[]>([]);
+  const [sharePublic, setSharePublic] = useState(true);
+  const [selectedGroups, setSelectedGroups] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!signedIn) {
+      return;
+    }
+    let cancelled = false;
+    async function run() {
+      try {
+        const rows = await listOwnGroups();
+        if (!cancelled) {
+          setGroups(rows);
+        }
+      } catch {
+        if (!cancelled) {
+          setGroups([]);
+        }
+      }
+    }
+    void run();
+    return () => {
+      cancelled = true;
+    };
+  }, [signedIn]);
+
+  const visibleGroups = signedIn ? groups : [];
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -497,14 +534,51 @@ function PostLinkForm({
       return;
     }
 
+    if (!sharePublic && selectedGroups.length === 0) {
+      setFormError("Välj att publicera publikt eller i minst en grupp.");
+      return;
+    }
+    if (selectedGroups.length > GROUPS_PER_SHARE_MAX) {
+      setFormError(`En länk kan delas till högst ${GROUPS_PER_SHARE_MAX} grupper.`);
+      return;
+    }
+
     setPending(true);
     try {
-      await createLink(result.values);
+      if (sharePublic) {
+        const created = await createLink(result.values);
+        const linkId =
+          created && typeof created === "object" && "id" in created
+            ? String((created as { id: string }).id)
+            : null;
+        if (selectedGroups.length > 0) {
+          if (!linkId) {
+            throw new Error("link not found");
+          }
+          await shareLinkToGroups(linkId, selectedGroups);
+        }
+      } else {
+        for (const groupId of selectedGroups) {
+          await createGroupLink({
+            groupId,
+            url: result.values.url,
+            title: result.values.title,
+            description: result.values.description,
+            tags: result.values.tags,
+          });
+        }
+      }
       setUrl("");
       setTitle("");
       setDescription("");
       setTags("");
-      setSuccess("Länken publicerades.");
+      setSelectedGroups([]);
+      setSharePublic(true);
+      setSuccess(
+        sharePublic
+          ? "Länken publicerades."
+          : "Länken delades till de valda grupperna.",
+      );
       await onPosted();
     } catch (error) {
       setFormError(
@@ -576,6 +650,44 @@ function PostLinkForm({
             <span className="text-red-700 dark:text-red-400">{errors.tags}</span>
           ) : null}
         </label>
+        {signedIn ? (
+          <fieldset className="flex flex-col gap-2 text-sm">
+            <legend>Synlighet</legend>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={sharePublic}
+                onChange={(event) => setSharePublic(event.target.checked)}
+              />
+              Visa i det publika flödet
+            </label>
+            {visibleGroups.length > 0 ? (
+              <div className="flex flex-col gap-1">
+                <p>Dela även till grupper</p>
+                {visibleGroups.map((group) => (
+                  <label key={group.id} className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={selectedGroups.includes(group.id)}
+                      onChange={(event) => {
+                        setSelectedGroups((current) =>
+                          event.target.checked
+                            ? [...current, group.id]
+                            : current.filter((id) => id !== group.id),
+                        );
+                      }}
+                    />
+                    {group.name}
+                  </label>
+                ))}
+              </div>
+            ) : (
+              <p className="text-zinc-600 dark:text-zinc-400">
+                Skapa en grupp för att dela länkar privat.
+              </p>
+            )}
+          </fieldset>
+        ) : null}
         <button
           type="submit"
           disabled={pending || !sessionReady}
