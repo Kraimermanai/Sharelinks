@@ -6,6 +6,8 @@ import {
   needsAuthForPreviewImage,
   previewImageCacheControl,
 } from "../lib/preview-access.ts";
+import { PREVIEW_FRESH_MS } from "../lib/preview-limits.ts";
+import { isPreviewFresh, loadOrFetchPreview } from "../lib/preview-refresh.ts";
 import { readLimitedStream, safeFetch } from "../lib/safe-fetch.ts";
 import {
   PreviewUrlError,
@@ -84,6 +86,23 @@ describe("preview URL validation and SSRF guard", () => {
     ]) {
       assert.equal(isBlockedIp(ip), true, ip);
     }
+  });
+
+  test("blocks NAT64, 6to4, and Teredo addresses that embed private IPv4", () => {
+    for (const ip of [
+      "64:ff9b::7f00:1",
+      "64:ff9b::a9fe:a9fe",
+      "64:ff9b:1:7f00:0:100::",
+      "2002:7f00:1::",
+      "2002:a9fe:a9fe::",
+      "2002:0a00:0001::",
+      "2001::1",
+      "2001:0:4136:e378:8000:63bf:3fff:fdd2",
+    ]) {
+      assert.equal(isBlockedIp(ip), true, ip);
+    }
+    assert.equal(isBlockedIp("64:ff9b::808:808"), false);
+    assert.equal(isBlockedIp("2002:808:808::"), false);
   });
 
   test("rejects decimal and octal loopback forms after URL parsing", async () => {
@@ -290,6 +309,58 @@ describe("YouTube parsing", () => {
     assert.equal(parseYouTubeId("https://youtu.be/not valid id"), null);
     assert.equal(youtubeThumbnailUrl("bad"), null);
     assert.equal(youtubeEmbedUrl("bad"), null);
+  });
+});
+
+describe("preview freshness", () => {
+  test("treats a timestamp within 24 hours as fresh", () => {
+    const now = Date.parse("2026-12-30T12:00:00Z");
+    assert.equal(PREVIEW_FRESH_MS, 24 * 60 * 60 * 1000);
+    assert.equal(isPreviewFresh("2026-12-30T11:00:00Z", now), true);
+    assert.equal(isPreviewFresh("2026-12-29T11:00:00Z", now), false);
+    assert.equal(isPreviewFresh(null, now), false);
+  });
+
+  test("a fresh timestamp makes no fetch", async () => {
+    let fetches = 0;
+    const stored = {
+      title: "Cached title",
+      description: "Cached description",
+      imageUrl: "https://cdn.example.com/a.png",
+      siteName: "Example",
+      fetchedAt: new Date().toISOString(),
+    };
+    const result = await loadOrFetchPreview({
+      stored,
+      fetchPreview: async () => {
+        fetches += 1;
+        return { ...stored, title: "Fetched title" };
+      },
+    });
+    assert.equal(fetches, 0);
+    assert.equal(result.fetched, false);
+    assert.equal(result.preview.title, "Cached title");
+  });
+
+  test("a stale timestamp still fetches", async () => {
+    let fetches = 0;
+    const stored = {
+      title: "Old title",
+      description: null,
+      imageUrl: null,
+      siteName: null,
+      fetchedAt: "2020-01-01T00:00:00Z",
+    };
+    const result = await loadOrFetchPreview({
+      stored,
+      fetchPreview: async () => {
+        fetches += 1;
+        return { ...stored, title: "New title", fetchedAt: new Date().toISOString() };
+      },
+    });
+    assert.equal(fetches, 1);
+    assert.equal(result.fetched, true);
+    assert.equal(result.preview.title, "New title");
   });
 });
 

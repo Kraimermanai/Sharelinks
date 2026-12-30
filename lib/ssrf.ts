@@ -185,7 +185,48 @@ export function isBlockedIpv6(ip: string): boolean {
   if (first === 0x20 && second === 0x01 && bytes[2] === 0x0d && bytes[3] === 0xb8) {
     return true;
   }
+  // Teredo 2001::/32
+  if (first === 0x20 && second === 0x01 && bytes[2] === 0x00 && bytes[3] === 0x00) {
+    return true;
+  }
+  const embedded = embeddedIpv4(bytes);
+  if (embedded) {
+    return isBlockedIpv4(embedded);
+  }
   return false;
+}
+
+function ipv4FromBytes(bytes: number[], offset: number): string {
+  return `${bytes[offset]}.${bytes[offset + 1]}.${bytes[offset + 2]}.${bytes[offset + 3]}`;
+}
+
+function embeddedIpv4(bytes: number[]): string | null {
+  // NAT64 well-known prefix 64:ff9b::/96, IPv4 in the last 32 bits.
+  if (
+    bytes[0] === 0x00 &&
+    bytes[1] === 0x64 &&
+    bytes[2] === 0xff &&
+    bytes[3] === 0x9b &&
+    bytes.slice(4, 12).every((b) => b === 0)
+  ) {
+    return ipv4FromBytes(bytes, 12);
+  }
+  // NAT64 local-use 64:ff9b:1::/48. RFC 6052 /48 places IPv4 in bits 48-63 and 72-87.
+  if (
+    bytes[0] === 0x00 &&
+    bytes[1] === 0x64 &&
+    bytes[2] === 0xff &&
+    bytes[3] === 0x9b &&
+    bytes[4] === 0x00 &&
+    bytes[5] === 0x01
+  ) {
+    return `${bytes[6]}.${bytes[7]}.${bytes[9]}.${bytes[10]}`;
+  }
+  // 6to4 2002::/16, IPv4 in bits 16-47.
+  if (bytes[0] === 0x20 && bytes[1] === 0x02) {
+    return ipv4FromBytes(bytes, 2);
+  }
+  return null;
 }
 
 export function isBlockedIp(ip: string): boolean {
