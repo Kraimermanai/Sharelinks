@@ -145,6 +145,7 @@ export async function listProfileLinks(
     .from("links")
     .select("id, owner, url, title, description, score, created_at")
     .eq("owner", ownerId)
+    .is("group_id", null)
     .order("created_at", { ascending: false })
     .order("id", { ascending: false })
     .limit(PROFILE_LINKS_LIMIT);

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AuthPanel } from "../../auth-panel";
 import { ProfileAvatar } from "../../profile-avatar";
+import { SiteNav } from "../../site-nav";
 import { useSession } from "../../use-session";
 import {
   AVATAR_IDS,
@@ -103,6 +104,7 @@ export function ProfileApp({ username }: { username: string }) {
     <div className="mx-auto flex min-h-screen w-full max-w-3xl flex-col gap-8 px-4 py-8 sm:px-6 sm:py-12">
       <header className="flex flex-col gap-4 border-b border-zinc-200 pb-6 dark:border-zinc-800 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex flex-col gap-2">
+          <SiteNav />
           <p className="text-sm">
             <Link href="/" className="underline-offset-2 hover:underline">
               Tillbaka till flödet
