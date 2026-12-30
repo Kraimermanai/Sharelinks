@@ -582,6 +582,149 @@ describe("seen, bookmarks, reports, and admin", () => {
         comment.rows[0].id,
       ]),
     );
-    assert.equal(adminView.rowCount, 1);
+    assert.equal(adminView.rowCount, 0);
+  });
+});
+
+describe("admins do not get wider read access", () => {
+  before(seedUsers);
+
+  test("an admin who is not a member cannot read group content, but the queue still works", async () => {
+    const group = await asUser(alice, (client) =>
+      client.query("select id, name from public.create_group($1)", [
+        "Adminhemlig",
+      ]),
+    );
+    const groupId = group.rows[0].id;
+    await asUser(alice, (client) =>
+      client.query("select public.add_group_member($1, $2)", [groupId, "bob"]),
+    );
+    const posted = await postAs(alice, "Adminläcka", {
+      url: "https://example.com/admin-secret",
+      isPublic: false,
+      groupIds: [groupId],
+    });
+    const comment = await asUser(bob, (client) =>
+      client.query("select id from public.create_comment($1, $2)", [
+        posted.id,
+        "bara medlemmar",
+      ]),
+    );
+    await asUser(bob, (client) =>
+      client.query("select public.set_own_vote($1::uuid, 1::smallint)", [
+        posted.id,
+      ]),
+    );
+    await asUser(bob, (client) =>
+      client.query("select public.report_link($1, $2)", [
+        posted.id,
+        "granska",
+      ]),
+    );
+    await admin.query(
+      "insert into public.admins (user_id) values ($1) on conflict do nothing",
+      [cara],
+    );
+
+    const detail = await asUser(cara, (client) =>
+      client.query("select id from public.links where id = $1", [posted.id]),
+    );
+    assert.equal(detail.rowCount, 0);
+
+    const feed = await asUser(cara, (client) =>
+      client.query(
+        "select id from public.list_links('latest', null, 'admin-secret')",
+      ),
+    );
+    assert.equal(feed.rowCount, 0);
+
+    const groupRow = await asUser(cara, (client) =>
+      client.query("select id, name from public.groups where id = $1", [groupId]),
+    );
+    assert.equal(groupRow.rowCount, 0);
+
+    const members = await asUser(cara, (client) =>
+      client.query("select user_id from public.group_members where group_id = $1", [
+        groupId,
+      ]),
+    );
+    assert.equal(members.rowCount, 0);
+
+    const comments = await asUser(cara, (client) =>
+      client.query("select id from public.comments where id = $1", [
+        comment.rows[0].id,
+      ]),
+    );
+    assert.equal(comments.rowCount, 0);
+
+    const votes = await asUser(cara, (client) =>
+      client.query("select user_id from public.votes where link_id = $1", [
+        posted.id,
+      ]),
+    );
+    assert.equal(votes.rowCount, 0);
+
+    await admin.query("select set_config('request.jwt.claim.sub', $1, false)", [
+      cara,
+    ]);
+    const readable = await admin.query("select public.can_read_link($1) as ok", [
+      posted.id,
+    ]);
+    assert.equal(readable.rows[0].ok, false);
+    await admin.query("select set_config('request.jwt.claim.sub', '', false)");
+
+    await expectFailureMatching(
+      asUser(cara, (client) =>
+        client.query("select public.set_link_bookmark($1, true)", [posted.id]),
+      ),
+      /link not found/,
+    );
+    const bookmarks = await asUser(cara, (client) =>
+      client.query("select id from public.list_own_bookmarks()"),
+    );
+    assert.equal(
+      bookmarks.rows.some((row) => row.id === posted.id),
+      false,
+    );
+
+    const seen = await asUser(cara, (client) =>
+      client.query("select link_id from public.link_seen"),
+    );
+    assert.equal(seen.rowCount, 0);
+
+    const queue = await asUser(cara, (client) =>
+      client.query(
+        `select kind, target_id, target_preview, reporter_username,
+                reporter_display_name, author_username, author_display_name
+           from public.list_open_reports()`,
+      ),
+    );
+    assert.equal(queue.rowCount, 1);
+    assert.equal(queue.rows[0].kind, "link");
+    assert.equal(queue.rows[0].target_id, posted.id);
+    assert.equal(queue.rows[0].target_preview, "Adminläcka");
+    assert.equal(queue.rows[0].reporter_display_name, "Bob B");
+    assert.equal(queue.rows[0].author_display_name, "Alice A");
+
+    const reportsTable = await asUser(cara, (client) =>
+      client.query("select id from public.reports where link_id = $1", [
+        posted.id,
+      ]),
+    );
+    assert.equal(reportsTable.rowCount, 0);
+
+    await asUser(cara, (client) =>
+      client.query("select public.admin_hide_link($1)", [posted.id]),
+    );
+    const hidden = await admin.query(
+      "select hidden_at is not null as hidden from public.links where id = $1",
+      [posted.id],
+    );
+    assert.equal(hidden.rows[0].hidden, true);
+
+    const afterHide = await asUser(cara, (client) =>
+      client.query("select * from public.list_open_reports()"),
+    );
+    assert.equal(afterHide.rowCount, 0);
   });
 });

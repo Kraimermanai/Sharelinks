@@ -10,6 +10,9 @@ export type OpenReport = {
   reason: string;
   created_at: string;
   reporter_username: string;
+  reporter_display_name: string;
+  author_username: string;
+  author_display_name: string;
   target_preview: string;
 };
 

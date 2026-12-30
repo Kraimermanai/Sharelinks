@@ -163,15 +163,10 @@ as $$
     select 1
       from public.links l
      where l.id = p_link_id
+       and l.hidden_at is null
        and (
-         public.is_admin()
-         or (
-           l.hidden_at is null
-           and (
-             l.group_id is null
-             or public.is_group_member(l.group_id)
-           )
-         )
+         l.group_id is null
+         or public.is_group_member(l.group_id)
        )
   );
 $$;
@@ -188,7 +183,7 @@ as $$
       from public.comments c
      where c.id = p_comment_id
        and public.can_read_link(c.link_id)
-       and (c.hidden_at is null or public.is_admin())
+       and c.hidden_at is null
   );
 $$;
 
@@ -238,20 +233,17 @@ $$;
 drop policy if exists links_visible_read on public.links;
 create policy links_visible_read on public.links
   for select using (
-    public.is_admin()
-    or (
-      hidden_at is null
-      and (
-        group_id is null
-        or public.is_group_member(group_id)
-      )
+    hidden_at is null
+    and (
+      group_id is null
+      or public.is_group_member(group_id)
     )
   );
 
 drop policy if exists comments_visible_read on public.comments;
 create policy comments_visible_read on public.comments
   for select using (
-    (hidden_at is null or public.is_admin())
+    hidden_at is null
     and exists (
       select 1 from public.links
       where links.id = comments.link_id
@@ -265,19 +257,16 @@ alter table public.link_bookmarks enable row level security;
 drop policy if exists comment_reports_select_own on public.comment_reports;
 create policy comment_reports_select_own on public.comment_reports
   for select to authenticated
-  using (user_id = (select auth.uid()) or public.is_admin());
+  using (user_id = (select auth.uid()));
 
 drop policy if exists reports_select_own on public.reports;
 create policy reports_select_own on public.reports
   for select to authenticated
   using (
-    public.is_admin()
-    or (
-      user_id = (select auth.uid())
-      and exists (
-        select 1 from public.links
-        where links.id = reports.link_id
-      )
+    user_id = (select auth.uid())
+    and exists (
+      select 1 from public.links
+      where links.id = reports.link_id
     )
   );
 
@@ -1212,7 +1201,9 @@ begin
 end;
 $$;
 
-create or replace function public.list_open_reports()
+drop function if exists public.list_open_reports();
+
+create function public.list_open_reports()
 returns table (
   report_id uuid,
   kind text,
@@ -1221,6 +1212,9 @@ returns table (
   reason text,
   created_at timestamptz,
   reporter_username text,
+  reporter_display_name text,
+  author_username text,
+  author_display_name text,
   target_preview text
 )
 language plpgsql
@@ -1239,11 +1233,15 @@ begin
     r.link_id,
     r.reason,
     r.created_at,
-    p.username,
+    reporter.username,
+    coalesce(reporter.display_name, ''),
+    author.username,
+    coalesce(author.display_name, ''),
     l.title
   from public.reports r
-  join public.profiles p on p.id = r.user_id
+  join public.profiles reporter on reporter.id = r.user_id
   join public.links l on l.id = r.link_id
+  join public.profiles author on author.id = l.owner
   where r.status = 'open'
   union all
   select
@@ -1253,11 +1251,15 @@ begin
     c.link_id,
     cr.reason,
     cr.created_at,
-    p.username,
+    reporter.username,
+    coalesce(reporter.display_name, ''),
+    author.username,
+    coalesce(author.display_name, ''),
     left(c.body, 200)
   from public.comment_reports cr
-  join public.profiles p on p.id = cr.user_id
+  join public.profiles reporter on reporter.id = cr.user_id
   join public.comments c on c.id = cr.comment_id
+  join public.profiles author on author.id = c.user_id
   where cr.status = 'open'
   order by 6 desc, 1 desc;
 end;

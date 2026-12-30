@@ -133,8 +133,11 @@ export function AdminApp() {
             className="flex flex-col gap-2 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800"
           >
             <p className="text-sm text-zinc-600 dark:text-zinc-400">
-              {report.kind === "link" ? "Länk" : "Kommentar"} ·{" "}
-              {report.reporter_username} · {formatDate(report.created_at)}
+              {report.kind === "link" ? "Länk" : "Kommentar"} · rapport från{" "}
+              {report.reporter_display_name?.trim() || report.reporter_username} ·
+              författare{" "}
+              {report.author_display_name?.trim() || report.author_username} ·{" "}
+              {formatDate(report.created_at)}
             </p>
             <p className="whitespace-pre-wrap break-words text-sm">
               {report.target_preview}

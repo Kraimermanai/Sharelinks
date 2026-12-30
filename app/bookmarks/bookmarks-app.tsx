@@ -156,11 +156,21 @@ export function BookmarksApp() {
               <button
                 type="button"
                 onClick={() => {
-                  void setLinkBookmark(link.id, false).then(() => {
-                    setItems((current) =>
-                      current.filter((item) => item.id !== link.id),
-                    );
-                  });
+                  void setLinkBookmark(link.id, false)
+                    .then(() => {
+                      setError(null);
+                      setItems((current) =>
+                        current.filter((item) => item.id !== link.id),
+                      );
+                    })
+                    .catch((caught) => {
+                      setError(
+                        swedishError(
+                          caught,
+                          "Kunde inte ta bort bokmärket. Försök igen.",
+                        ),
+                      );
+                    });
                 }}
                 className="w-fit rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
               >

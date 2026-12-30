@@ -4,6 +4,7 @@ import { FormEvent, useState, type ReactNode } from "react";
 import { setDisplayName } from "@/lib/moderation";
 import { swedishError } from "@/lib/errors";
 import { validateDisplayName } from "@/lib/validation";
+import { getBrowserSupabaseClient } from "@/lib/supabase";
 import { useSession } from "./use-session";
 
 export function DisplayNameGate({ children }: { children: ReactNode }) {
@@ -21,6 +22,22 @@ export function DisplayNameGate({ children }: { children: ReactNode }) {
   const missing = !saved && validateDisplayName(current) !== null;
   if (!missing) {
     return children;
+  }
+
+  async function onSignOut() {
+    const supabase = getBrowserSupabaseClient();
+    if (!supabase) {
+      return;
+    }
+    setPending(true);
+    setError(null);
+    const { error: signOutError } = await supabase.auth.signOut();
+    setPending(false);
+    if (signOutError) {
+      setError("Kunde inte logga ut. Försök igen.");
+      return;
+    }
+    window.location.reload();
   }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -68,6 +85,14 @@ export function DisplayNameGate({ children }: { children: ReactNode }) {
           className="w-fit rounded-md bg-zinc-900 px-3 py-2 text-sm text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
         >
           {pending ? "Sparar…" : "Spara visningsnamn"}
+        </button>
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => void onSignOut()}
+          className="w-fit rounded-md border border-zinc-300 px-3 py-2 text-sm disabled:opacity-60 dark:border-zinc-700"
+        >
+          Logga ut
         </button>
       </form>
     </div>
