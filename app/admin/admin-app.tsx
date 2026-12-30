@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AuthPanel } from "../auth-panel";
-import { SiteNav } from "../site-nav";
+import { EmptyView, ErrorView, FeedSkeleton } from "../status-views";
 import { useSession } from "../use-session";
 import { swedishError } from "@/lib/errors";
 import { formatDate } from "@/lib/format-date";
@@ -93,46 +92,38 @@ export function AdminApp() {
   }
 
   return (
-    <div className="mx-auto flex min-h-screen w-full max-w-3xl flex-col gap-8 px-4 py-8 sm:px-6 sm:py-12">
-      <header className="flex flex-col gap-4 border-b border-zinc-200 pb-6 dark:border-zinc-800 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex flex-col gap-2">
-          <SiteNav />
-          <h1 className="text-3xl font-semibold tracking-tight">Administration</h1>
-          <p className="max-w-xl text-zinc-600 dark:text-zinc-400">
-            Öppna rapporter. Bara administratörer kan se och hantera dem.
-          </p>
-        </div>
-        <AuthPanel session={session} />
+    <div className="sl-shell">
+      <header className="flex flex-col gap-2">
+        <h1 className="text-3xl font-semibold tracking-tight">Administration</h1>
+        <p className="max-w-xl sl-muted">
+          Öppna rapporter. Bara administratörer kan se och hantera dem.
+        </p>
       </header>
 
-      {loading ? (
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">Laddar…</p>
-      ) : null}
+      {loading ? <FeedSkeleton label="Laddar…" /> : null}
       {session.status === "unconfigured" ? (
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        <p className="text-sm sl-muted">
           Lägg till Supabase-URL och anon-nyckel för att visa administrationen.
         </p>
       ) : null}
       {!loading && session.status !== "unconfigured" && !allowed ? (
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        <p className="text-sm sl-muted">
           Du har inte behörighet till den här sidan.
         </p>
       ) : null}
-      {error ? (
-        <p className="text-sm text-red-700 dark:text-red-400">{error}</p>
-      ) : null}
+      {error ? <ErrorView message={error} /> : null}
       {allowed && !loading && reports.length === 0 ? (
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          Inga öppna rapporter.
-        </p>
+        <EmptyView title="Inga öppna rapporter.">
+          Nya rapporter dyker upp här när de kommer in.
+        </EmptyView>
       ) : null}
       <ul className="flex flex-col gap-4">
         {reports.map((report) => (
           <li
             key={`${report.kind}-${report.report_id}`}
-            className="flex flex-col gap-2 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800"
+            className="flex flex-col gap-2 sl-card p-4"
           >
-            <p className="text-sm text-zinc-600 dark:text-zinc-400">
+            <p className="text-sm sl-muted">
               {report.kind === "link" ? "Länk" : "Kommentar"} · rapport från{" "}
               {report.reporter_display_name?.trim() || report.reporter_username} ·
               författare{" "}
@@ -151,7 +142,7 @@ export function AdminApp() {
                     onClick={() =>
                       void runAction(() => adminHideLink(report.target_id))
                     }
-                    className="rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
+                    className="sl-btn"
                   >
                     Dölj länk
                   </button>
@@ -160,7 +151,7 @@ export function AdminApp() {
                     onClick={() =>
                       void runAction(() => adminDeleteLink(report.target_id))
                     }
-                    className="rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
+                    className="sl-btn"
                   >
                     Ta bort länk
                   </button>
@@ -172,7 +163,7 @@ export function AdminApp() {
                     onClick={() =>
                       void runAction(() => adminHideComment(report.target_id))
                     }
-                    className="rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
+                    className="sl-btn"
                   >
                     Dölj kommentar
                   </button>
@@ -181,7 +172,7 @@ export function AdminApp() {
                     onClick={() =>
                       void runAction(() => adminDeleteComment(report.target_id))
                     }
-                    className="rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
+                    className="sl-btn"
                   >
                     Ta bort kommentar
                   </button>
@@ -194,7 +185,7 @@ export function AdminApp() {
                     adminDismissReport(report.kind, report.report_id),
                   )
                 }
-                className="rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
+                className="sl-btn"
               >
                 Avfärda rapport
               </button>

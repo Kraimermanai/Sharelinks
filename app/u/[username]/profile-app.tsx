@@ -3,9 +3,9 @@
 import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AuthPanel } from "../../auth-panel";
+import { Favicon } from "../../favicon";
 import { ProfileAvatar } from "../../profile-avatar";
-import { SiteNav } from "../../site-nav";
+import { EmptyView, ErrorView, ProfileSkeleton } from "../../status-views";
 import { useSession } from "../../use-session";
 import {
   AVATAR_IDS,
@@ -13,7 +13,7 @@ import {
   type AvatarId,
 } from "@/lib/avatars";
 import { swedishError } from "@/lib/errors";
-import { formatDate } from "@/lib/format-date";
+import { formatRelativeTime } from "@/lib/format-date";
 import {
   listProfileLinks,
   loadPublicProfile,
@@ -22,7 +22,7 @@ import {
   type PublicProfile,
 } from "@/lib/profile";
 import { profilePath } from "@/lib/profile-path";
-import { displayHost, safeExternalUrl } from "@/lib/safe-url";
+import { safeExternalUrl } from "@/lib/safe-url";
 import { tagLabel, visiblePredefinedTags } from "@/lib/tags";
 import { getBrowserSupabaseClient } from "@/lib/supabase";
 import {
@@ -102,64 +102,45 @@ export function ProfileApp({ username }: { username: string }) {
   }
 
   return (
-    <div className="mx-auto flex min-h-screen w-full max-w-3xl flex-col gap-8 px-4 py-8 sm:px-6 sm:py-12">
-      <header className="flex flex-col gap-4 border-b border-zinc-200 pb-6 dark:border-zinc-800 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex flex-col gap-2">
-          <SiteNav />
-          <p className="text-sm">
-            <Link href="/" className="underline-offset-2 hover:underline">
-              Tillbaka till flödet
-            </Link>
-          </p>
-          <h1 className="text-3xl font-semibold tracking-tight">ShareLinks</h1>
-          <p className="max-w-xl text-zinc-600 dark:text-zinc-400">
-            Profiler visar visningsnamn, användarnamn, bio och offentliga
-            länkar.
-          </p>
-        </div>
-        <AuthPanel session={session} />
+    <div className="sl-shell">
+      <header className="flex flex-col gap-2">
+        <p className="text-sm">
+          <Link href="/" className="underline-offset-2 hover:underline">
+            Tillbaka till flödet
+          </Link>
+        </p>
+        <h1 className="text-3xl font-semibold tracking-tight">Profil</h1>
+        <p className="max-w-xl sl-muted">
+          Profiler visar visningsnamn, användarnamn, bio och offentliga
+          länkar.
+        </p>
       </header>
 
       {session.status === "unconfigured" ? (
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        <p className="text-sm sl-muted">
           Lägg till Supabase-URL och anon-nyckel för att visa profilen.
         </p>
       ) : (
         <>
-          {loading ? (
-            <p className="text-sm text-zinc-600 dark:text-zinc-400">
-              Laddar profil…
-            </p>
-          ) : null}
+          {loading ? <ProfileSkeleton /> : null}
 
-          {error ? (
-            <div className="flex flex-col gap-2">
-              <p className="text-sm text-red-700 dark:text-red-400">{error}</p>
-              <button
-                type="button"
-                onClick={() => reload()}
-                className="w-fit rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
-              >
-                Försök igen
-              </button>
-            </div>
-          ) : null}
+          {error ? <ErrorView message={error} onRetry={() => reload()} /> : null}
 
           {missing ? (
-            <p className="text-sm text-zinc-600 dark:text-zinc-400">
-              Profilen finns inte.
-            </p>
+            <EmptyView title="Profilen finns inte.">
+              Kontrollera användarnamnet och försök igen.
+            </EmptyView>
           ) : null}
 
           {profile && !loading ? (
-            <section className="flex flex-col gap-4 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
+            <section className="flex flex-col gap-4 sl-card p-4">
               <div className="flex items-start gap-4">
                 <ProfileAvatar avatar={profile.avatar} size="lg" />
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <h2 className="break-words text-2xl font-medium">
                     {profile.display_name || profile.username}
                   </h2>
-                  <p className="text-sm text-zinc-600 dark:text-zinc-400">
+                  <p className="text-sm sl-muted">
                     {profile.username}
                   </p>
                   {profile.bio ? (
@@ -174,7 +155,7 @@ export function ProfileApp({ username }: { username: string }) {
                 <button
                   type="button"
                   onClick={() => setEditing(true)}
-                  className="w-fit rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
+                  className="sl-btn w-fit"
                 >
                   Redigera profil
                 </button>
@@ -200,9 +181,9 @@ export function ProfileApp({ username }: { username: string }) {
             <section className="flex flex-col gap-4">
               <h2 className="text-lg font-medium">Offentliga länkar</h2>
               {links.length === 0 ? (
-                <p className="text-sm text-zinc-600 dark:text-zinc-400">
-                  Inga offentliga länkar ännu.
-                </p>
+                <EmptyView title="Inga offentliga länkar ännu.">
+                  När den här profilen delar en publik länk syns den här.
+                </EmptyView>
               ) : (
                 <ul className="flex flex-col gap-3">
                   {links.map((link) => (
@@ -216,7 +197,7 @@ export function ProfileApp({ username }: { username: string }) {
       )}
 
       {!configured ? null : session.status === "signed-out" ? (
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        <p className="text-sm sl-muted">
           Logga in för att redigera din egen profil.
         </p>
       ) : null}
@@ -227,7 +208,8 @@ export function ProfileApp({ username }: { username: string }) {
 function ProfileLinkItem({ link }: { link: ProfileLink }) {
   const href = safeExternalUrl(link.url);
   return (
-    <li className="flex flex-col gap-2 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
+    <li className="flex flex-col gap-2 sl-card p-4">
+      <Favicon url={link.url} />
       {href ? (
         <a
           href={href}
@@ -240,16 +222,13 @@ function ProfileLinkItem({ link }: { link: ProfileLink }) {
       ) : (
         <p className="break-words text-lg font-medium">{link.title}</p>
       )}
-      <p className="break-all text-sm text-zinc-600 dark:text-zinc-400">
-        {href ? displayHost(href) : link.url}
-      </p>
       {link.description ? (
         <p className="whitespace-pre-wrap break-words text-sm leading-6">
           {link.description}
         </p>
       ) : null}
-      <p className="text-sm text-zinc-600 dark:text-zinc-400">
-        {link.score} poäng · {formatDate(link.created_at)}
+      <p className="text-sm sl-muted">
+        {link.score} poäng · <time dateTime={link.created_at}>{formatRelativeTime(link.created_at)}</time>
       </p>
       <p className="text-sm">
         <Link
@@ -264,7 +243,7 @@ function ProfileLinkItem({ link }: { link: ProfileLink }) {
           {visiblePredefinedTags(link.tags).map((item) => (
             <span
               key={item.slug}
-              className="min-h-8 rounded-full border border-zinc-300 px-3 py-1 text-xs dark:border-zinc-700"
+              className="sl-chip"
             >
               {tagLabel(item.slug)}
             </span>
@@ -330,7 +309,7 @@ function ProfileEditForm({
   return (
     <form
       onSubmit={(event) => void onSubmit(event)}
-      className="flex flex-col gap-3 border-t border-zinc-200 pt-4 dark:border-zinc-800"
+      className="flex flex-col gap-3 border-t border-[var(--border)] pt-4"
     >
       <label className="flex flex-col gap-1 text-sm">
         Användarnamn
@@ -338,10 +317,10 @@ function ProfileEditForm({
           type="text"
           value={username}
           onChange={(event) => setUsername(event.target.value)}
-          className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
+          className="sl-input"
         />
         {errors.username ? (
-          <span className="text-red-700 dark:text-red-400">{errors.username}</span>
+          <span className="sl-error">{errors.username}</span>
         ) : null}
       </label>
       <label className="flex flex-col gap-1 text-sm">
@@ -350,10 +329,10 @@ function ProfileEditForm({
           type="text"
           value={displayName}
           onChange={(event) => setDisplayName(event.target.value)}
-          className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
+          className="sl-input"
         />
         {errors.display_name ? (
-          <span className="text-red-700 dark:text-red-400">
+          <span className="sl-error">
             {errors.display_name}
           </span>
         ) : null}
@@ -364,10 +343,10 @@ function ProfileEditForm({
           value={bio}
           onChange={(event) => setBio(event.target.value)}
           rows={3}
-          className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
+          className="sl-input"
         />
         {errors.bio ? (
-          <span className="text-red-700 dark:text-red-400">{errors.bio}</span>
+          <span className="sl-error">{errors.bio}</span>
         ) : null}
       </label>
       <fieldset className="flex flex-col gap-2 text-sm">
@@ -378,8 +357,8 @@ function ProfileEditForm({
               key={id}
               className={`flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 ${
                 avatar === id
-                  ? "border-zinc-900 dark:border-zinc-100"
-                  : "border-zinc-300 dark:border-zinc-700"
+                  ? "border-[var(--accent)]"
+                  : "border-[var(--border)]"
               }`}
             >
               <input
@@ -395,14 +374,14 @@ function ProfileEditForm({
           ))}
         </div>
         {errors.avatar ? (
-          <span className="text-red-700 dark:text-red-400">{errors.avatar}</span>
+          <span className="sl-error">{errors.avatar}</span>
         ) : null}
       </fieldset>
       <div className="flex flex-wrap gap-2">
         <button
           type="submit"
           disabled={pending}
-          className="w-fit rounded-md bg-zinc-900 px-3 py-2 text-sm text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
+          className="sl-btn-primary w-fit"
         >
           {pending ? "Sparar…" : "Spara profil"}
         </button>
@@ -410,16 +389,16 @@ function ProfileEditForm({
           type="button"
           disabled={pending}
           onClick={onCancel}
-          className="rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
+          className="sl-btn"
         >
           Avbryt
         </button>
       </div>
       {formError ? (
-        <p className="text-sm text-red-700 dark:text-red-400">{formError}</p>
+        <p className="text-sm sl-error">{formError}</p>
       ) : null}
       {success ? (
-        <p className="text-sm text-zinc-700 dark:text-zinc-300">{success}</p>
+        <p className="text-sm ">{success}</p>
       ) : null}
     </form>
   );

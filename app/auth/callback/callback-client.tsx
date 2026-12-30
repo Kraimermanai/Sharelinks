@@ -63,7 +63,7 @@ export function AuthCallbackClient() {
 
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-2xl flex-col justify-center px-6 py-16">
-      <p className="text-zinc-700 dark:text-zinc-300">{message}</p>
+      <p>{message}</p>
     </main>
   );
 }

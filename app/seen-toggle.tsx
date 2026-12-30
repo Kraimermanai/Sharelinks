@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { swedishError } from "@/lib/errors";
 import { setLinkSeen } from "@/lib/moderation";
+import { seenToggleLabel } from "@/lib/ui-copy";
 
 export function SeenToggle({
   linkId,
@@ -20,6 +21,7 @@ export function SeenToggle({
   onError: (message: string) => void;
 }) {
   const [pending, setPending] = useState(false);
+  const label = seenToggleLabel(seen);
 
   async function toggle() {
     if (!signedIn) {
@@ -52,10 +54,12 @@ export function SeenToggle({
     <button
       type="button"
       disabled={pending}
+      aria-pressed={seen}
+      aria-label={label}
       onClick={() => void toggle()}
-      className="rounded-md border border-zinc-300 px-3 py-2 text-sm disabled:opacity-60 dark:border-zinc-700"
+      className="sl-btn w-fit disabled:opacity-60"
     >
-      {seen ? "Sedd" : "Osedd"}
+      {label}
     </button>
   );
 }

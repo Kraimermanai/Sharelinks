@@ -2,16 +2,16 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { AuthPanel } from "../auth-panel";
-import { SiteNav } from "../site-nav";
+import { Favicon } from "../favicon";
+import { EmptyView, ErrorView, FeedSkeleton } from "../status-views";
 import { UsernameLink } from "../username-link";
 import { useSession } from "../use-session";
 import { swedishError } from "@/lib/errors";
 import { loadProfileNames, type ProfileName } from "@/lib/feed-data";
-import { formatDate } from "@/lib/format-date";
+import { formatRelativeTime } from "@/lib/format-date";
 import type { ListedLink } from "@/lib/links";
 import { listOwnBookmarks, setLinkBookmark } from "@/lib/moderation";
-import { displayHost, safeExternalUrl } from "@/lib/safe-url";
+import { safeExternalUrl } from "@/lib/safe-url";
 import { getBrowserSupabaseClient } from "@/lib/supabase";
 import { tagLabel, visiblePredefinedTags } from "@/lib/tags";
 
@@ -69,38 +69,30 @@ export function BookmarksApp() {
   }, [session.status, signedIn]);
 
   return (
-    <div className="mx-auto flex min-h-screen w-full max-w-3xl flex-col gap-8 px-4 py-8 sm:px-6 sm:py-12">
-      <header className="flex flex-col gap-4 border-b border-zinc-200 pb-6 dark:border-zinc-800 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex flex-col gap-2">
-          <SiteNav />
-          <h1 className="text-3xl font-semibold tracking-tight">Mina bokmärken</h1>
-          <p className="max-w-xl text-zinc-600 dark:text-zinc-400">
-            Bokmärken är privata. Länkar du inte längre får läsa visas inte.
-          </p>
-        </div>
-        <AuthPanel session={session} />
+    <div className="sl-shell">
+      <header className="flex flex-col gap-2">
+        <h1 className="text-3xl font-semibold tracking-tight">Mina bokmärken</h1>
+        <p className="max-w-xl sl-muted">
+          Bokmärken är privata. Länkar du inte längre får läsa visas inte.
+        </p>
       </header>
 
       {session.status === "unconfigured" ? (
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        <p className="text-sm sl-muted">
           Lägg till Supabase-URL och anon-nyckel för att visa bokmärken.
         </p>
       ) : null}
       {session.status === "signed-out" ? (
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        <p className="text-sm sl-muted">
           Logga in för att se dina bokmärken.
         </p>
       ) : null}
-      {loading ? (
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">Laddar bokmärken…</p>
-      ) : null}
-      {error ? (
-        <p className="text-sm text-red-700 dark:text-red-400">{error}</p>
-      ) : null}
+      {loading ? <FeedSkeleton label="Laddar bokmärken…" /> : null}
+      {error ? <ErrorView message={error} /> : null}
       {!loading && signedIn && items.length === 0 && !error ? (
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          Du har inga bokmärken ännu.
-        </p>
+        <EmptyView title="Du har inga bokmärken ännu.">
+          Spara en länk från flödet så dyker den upp här.
+        </EmptyView>
       ) : null}
       <ul className="flex flex-col gap-4">
         {items.map((link) => {
@@ -109,8 +101,9 @@ export function BookmarksApp() {
           return (
             <li
               key={link.id}
-              className="flex flex-col gap-2 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800"
+              className="flex flex-col gap-2 sl-card p-4"
             >
+              <Favicon url={link.url} />
               {href ? (
                 <a
                   href={href}
@@ -123,15 +116,12 @@ export function BookmarksApp() {
               ) : (
                 <p className="break-words text-lg font-medium">{link.title}</p>
               )}
-              <p className="break-all text-sm text-zinc-600 dark:text-zinc-400">
-                {href ? displayHost(href) : link.url}
-              </p>
-              <p className="text-sm text-zinc-600 dark:text-zinc-400">
+              <p className="text-sm sl-muted">
                 <UsernameLink
                   username={profile?.username ?? "okänd"}
                   displayName={profile?.display_name}
                 />{" "}
-                · {formatDate(link.created_at)}
+                · <time dateTime={link.created_at}>{formatRelativeTime(link.created_at)}</time>
               </p>
               <p className="text-sm">
                 <Link
@@ -146,7 +136,7 @@ export function BookmarksApp() {
                   {visiblePredefinedTags(link.tags).map((item) => (
                     <span
                       key={item.slug}
-                      className="min-h-8 rounded-full border border-zinc-300 px-3 py-1 text-xs dark:border-zinc-700"
+                      className="sl-chip"
                     >
                       {tagLabel(item.slug)}
                     </span>
@@ -172,7 +162,7 @@ export function BookmarksApp() {
                       );
                     });
                 }}
-                className="w-fit rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
+                className="sl-btn w-fit"
               >
                 Ta bort bokmärke
               </button>

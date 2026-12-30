@@ -80,15 +80,15 @@ export function VoteButtons({
         aria-label="Rösta upp"
         disabled={votePending}
         onClick={() => void onVote(1)}
-        className={`min-h-10 rounded-md border px-3 py-2 text-sm disabled:opacity-60 ${
+        className={`min-h-10 rounded-[var(--radius-md)] border px-3 py-2 text-sm disabled:opacity-60 ${
           ownVote === 1
-            ? "border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900"
-            : "border-zinc-300 dark:border-zinc-700"
+            ? "border-transparent bg-[var(--accent)] text-[var(--accent-fg)]"
+            : "border-[var(--border)]"
         }`}
       >
         Upp
       </button>
-      <span className="min-w-8 text-center text-sm font-medium" aria-live="polite">
+      <span className="min-w-8 text-center text-sm font-semibold" aria-live="polite">
         {score}
       </span>
       <button
@@ -97,22 +97,20 @@ export function VoteButtons({
         aria-label="Rösta ned"
         disabled={votePending}
         onClick={() => void onVote(-1)}
-        className={`min-h-10 rounded-md border px-3 py-2 text-sm disabled:opacity-60 ${
+        className={`min-h-10 rounded-[var(--radius-md)] border px-3 py-2 text-sm disabled:opacity-60 ${
           ownVote === -1
-            ? "border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900"
-            : "border-zinc-300 dark:border-zinc-700"
+            ? "border-transparent bg-[var(--accent)] text-[var(--accent-fg)]"
+            : "border-[var(--border)]"
         }`}
       >
         Ned
       </button>
       {ownVote !== 0 ? (
-        <span className="text-xs text-zinc-600 dark:text-zinc-400">
+        <span className="text-xs sl-muted">
           {ownVote === 1 ? "Din röst: upp" : "Din röst: ned"}
         </span>
       ) : null}
-      {message ? (
-        <p className="text-sm text-red-700 dark:text-red-400">{message}</p>
-      ) : null}
+      {message ? <p className="sl-error">{message}</p> : null}
     </div>
   );
 }

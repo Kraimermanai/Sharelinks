@@ -9,14 +9,17 @@ import {
   useState,
 } from "react";
 import Link from "next/link";
-import { AuthPanel } from "./auth-panel";
-import { SiteNav } from "./site-nav";
+import { useSearchParams } from "next/navigation";
+import { Favicon } from "./favicon";
+import { PageShell } from "./page-shell";
+import { EmptyView, ErrorView, FeedSkeleton } from "./status-views";
+import { FormatPicker, TopicPicker } from "./tag-picker";
 import { UsernameLink } from "./username-link";
 import { useSession } from "./use-session";
 import { VoteButtons } from "./vote-buttons";
 import { commentCountLabel, loadCommentCounts } from "@/lib/comments";
 import { swedishError } from "@/lib/errors";
-import { formatDate } from "@/lib/format-date";
+import { formatRelativeTime } from "@/lib/format-date";
 import {
   applyListPage,
   emptyFeedState,
@@ -51,7 +54,7 @@ import {
   tagLabel,
   visiblePredefinedTags,
 } from "@/lib/tags";
-import { displayHost, safeExternalUrl } from "@/lib/safe-url";
+import { safeExternalUrl } from "@/lib/safe-url";
 import { getBrowserSupabaseClient } from "@/lib/supabase";
 import {
   GROUPS_PER_SHARE_MAX,
@@ -70,6 +73,7 @@ const SORTS: { value: LinkSort; label: string }[] = [
 ];
 
 function promptSignIn(message: string) {
+  window.dispatchEvent(new Event("sharelinks-open-auth"));
   const target = document.getElementById("logga-in");
   target?.scrollIntoView({ behavior: "smooth", block: "center" });
   const email = target?.querySelector("input");
@@ -81,15 +85,15 @@ function promptSignIn(message: string) {
 
 export function ShareLinksApp() {
   const session = useSession();
+  const searchParams = useSearchParams();
   const signedIn = session.status === "signed-in";
   const userId = signedIn ? session.userId : null;
+  const querySearch = (searchParams.get("q") ?? "").trim();
+  const search = validateSearch(querySearch) ? "" : querySearch;
 
   const [sort, setSort] = useState<LinkSort>("latest");
   const [tag, setTag] = useState("");
   const [unseenOnly, setUnseenOnly] = useState(false);
-  const [searchInput, setSearchInput] = useState("");
-  const [search, setSearch] = useState("");
-  const [searchError, setSearchError] = useState<string | null>(null);
   const [feed, setFeed] = useState<FeedPageState>(emptyFeedState);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -103,9 +107,28 @@ export function ShareLinksApp() {
   );
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [shareOpen, setShareOpen] = useState(
+    () => typeof window !== "undefined" && window.location.hash === "#dela-lank",
+  );
   const requestId = useRef(0);
 
   const configured = session.status !== "unconfigured";
+
+  useEffect(() => {
+    function openShare() {
+      setShareOpen(true);
+    }
+    window.addEventListener("sharelinks-open-share", openShare);
+    if (window.location.hash === "#dela-lank") {
+      window.setTimeout(() => {
+        document.getElementById("dela-lank")?.scrollIntoView({
+          behavior: "smooth",
+          block: "start",
+        });
+      }, 0);
+    }
+    return () => window.removeEventListener("sharelinks-open-share", openShare);
+  }, []);
 
   const hydrateExtras = useCallback(
     async (
@@ -149,6 +172,7 @@ export function ShareLinksApp() {
     let cancelled = false;
 
     async function run() {
+      setLoading(true);
       try {
         const page = await listLinks({
           sort,
@@ -237,24 +261,6 @@ export function ShareLinksApp() {
     }
   }
 
-  function onSearch(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const error = validateSearch(searchInput);
-    if (error) {
-      setSearchError(error);
-      return;
-    }
-    setSearchError(null);
-    const next = searchInput.trim();
-    if (next === search) {
-      reloadFeed();
-      return;
-    }
-    setLoading(true);
-    setLoadingMore(false);
-    setSearch(next);
-  }
-
   const emptyLabel = useMemo(() => {
     if (search || tag || unseenOnly) {
       return "Inga länkar matchade.";
@@ -263,24 +269,17 @@ export function ShareLinksApp() {
   }, [search, tag, unseenOnly]);
 
   return (
-    <div className="mx-auto flex min-h-screen w-full max-w-3xl flex-col gap-8 px-4 py-8 sm:px-6 sm:py-12">
-      <header className="flex flex-col gap-4 border-b border-zinc-200 pb-6 dark:border-zinc-800 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex flex-col gap-2">
-          <SiteNav />
-          <h1 className="text-3xl font-semibold tracking-tight">ShareLinks</h1>
-          <p className="max-w-xl text-zinc-600 dark:text-zinc-400">
-            Dela, tagga, rösta och kommentera länkar. Utloggade kan läsa flödet.
-          </p>
-        </div>
-        <AuthPanel session={session} />
-      </header>
-
+    <PageShell
+      title="Publikt flöde"
+      description="Dela, tagga, rösta och kommentera länkar. Utloggade kan läsa flödet."
+    >
       {session.status === "unconfigured" ? (
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        <p className="text-sm sl-muted">
           Lägg till Supabase-URL och anon-nyckel för att visa flödet.
         </p>
       ) : (
         <>
+          {shareOpen ? (
           <PostLinkForm
             signedIn={signedIn}
             sessionReady={session.status !== "loading"}
@@ -291,6 +290,7 @@ export function ShareLinksApp() {
               setActionMessage(promptSignIn("Logga in för att publicera en länk."))
             }
           />
+          ) : null}
 
           <section className="flex flex-col gap-4">
             <div className="flex flex-col gap-3">
@@ -299,6 +299,7 @@ export function ShareLinksApp() {
                   <button
                     key={option.value}
                     type="button"
+                    aria-pressed={sort === option.value}
                     onClick={() => {
                       if (sort === option.value) {
                         return;
@@ -307,18 +308,14 @@ export function ShareLinksApp() {
                       setLoadingMore(false);
                       setSort(option.value);
                     }}
-                    className={`rounded-md border px-3 py-2 text-sm ${
-                      sort === option.value
-                        ? "border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900"
-                        : "border-zinc-300 dark:border-zinc-700"
-                    }`}
+                    className={`sl-chip ${sort === option.value ? "is-active" : ""}`}
                   >
                     {option.label}
                   </button>
                 ))}
               </div>
 
-              <div className="flex flex-col gap-3 sm:flex-row">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
                 <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
                   Ämne eller format
                   <select
@@ -326,22 +323,14 @@ export function ShareLinksApp() {
                     onChange={(event) => {
                       applyTagFilter(event.target.value);
                     }}
-                    className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
+                    className="sl-select"
                   >
                     <option value="">Alla</option>
                     <optgroup label="Ämne">
-                      {TOPIC_TAGS.map((item) => (
-                        <option key={item.slug} value={item.slug}>
-                          {item.label}
-                        </option>
-                      ))}
+                      {TOPIC_TAGS_OPTIONS}
                     </optgroup>
                     <optgroup label="Format">
-                      {FORMAT_TAGS.map((item) => (
-                        <option key={item.slug} value={item.slug}>
-                          {item.label}
-                        </option>
-                      ))}
+                      {FORMAT_TAGS_OPTIONS}
                     </optgroup>
                   </select>
                 </label>
@@ -359,63 +348,23 @@ export function ShareLinksApp() {
                     Osedda
                   </label>
                 ) : null}
-                <form
-                  onSubmit={onSearch}
-                  className="flex min-w-0 flex-[2] flex-col gap-1 text-sm"
-                >
-                  <label className="flex flex-col gap-1">
-                    Sök
-                    <span className="flex gap-2">
-                      <input
-                        type="search"
-                        value={searchInput}
-                        onChange={(event) => setSearchInput(event.target.value)}
-                        className="min-w-0 flex-1 rounded-md border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
-                      />
-                      <button
-                        type="submit"
-                        className="rounded-md border border-zinc-300 px-3 py-2 dark:border-zinc-700"
-                      >
-                        Sök
-                      </button>
-                    </span>
-                  </label>
-                  {searchError ? (
-                    <p className="text-sm text-red-700 dark:text-red-400">
-                      {searchError}
-                    </p>
-                  ) : null}
-                </form>
               </div>
             </div>
 
             {actionMessage ? (
-              <p className="text-sm text-zinc-700 dark:text-zinc-300">
-                {actionMessage}
-              </p>
+              <p className="text-sm">{actionMessage}</p>
             ) : null}
 
-            {loading ? (
-              <p className="text-sm text-zinc-600 dark:text-zinc-400">
-                Laddar länkar…
-              </p>
-            ) : null}
+            {loading ? <FeedSkeleton /> : null}
 
             {feedError ? (
-              <div className="flex flex-col gap-2">
-                <p className="text-sm text-red-700 dark:text-red-400">{feedError}</p>
-                <button
-                  type="button"
-                  onClick={() => reloadFeed()}
-                  className="w-fit rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
-                >
-                  Försök igen
-                </button>
-              </div>
+              <ErrorView message={feedError} onRetry={() => reloadFeed()} />
             ) : null}
 
             {!loading && !feedError && feed.items.length === 0 ? (
-              <p className="text-sm text-zinc-600 dark:text-zinc-400">{emptyLabel}</p>
+              <EmptyView title={emptyLabel}>
+                Prova en annan sökning eller publicera den första länken.
+              </EmptyView>
             ) : null}
 
             <ul className="flex flex-col gap-4">
@@ -487,7 +436,7 @@ export function ShareLinksApp() {
                 type="button"
                 disabled={loadingMore}
                 onClick={() => void loadMore()}
-                className="w-fit rounded-md border border-zinc-300 px-3 py-2 text-sm disabled:opacity-60 dark:border-zinc-700"
+                className="sl-btn w-fit"
               >
                 {loadingMore ? "Laddar…" : "Visa fler"}
               </button>
@@ -497,14 +446,26 @@ export function ShareLinksApp() {
       )}
 
       {!configured ? null : session.status === "signed-out" ? (
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        <p className="text-sm sl-muted">
           Logga in för att publicera, rösta, kommentera, rapportera eller ta
           bort egna länkar.
         </p>
       ) : null}
-    </div>
+    </PageShell>
   );
 }
+
+const TOPIC_TAGS_OPTIONS = TOPIC_TAGS.map((item) => (
+  <option key={item.slug} value={item.slug}>
+    {item.label}
+  </option>
+));
+
+const FORMAT_TAGS_OPTIONS = FORMAT_TAGS.map((item) => (
+  <option key={item.slug} value={item.slug}>
+    {item.label}
+  </option>
+));
 
 function PostLinkForm({
   signedIn,
@@ -619,10 +580,10 @@ function PostLinkForm({
   }
 
   return (
-    <section className="flex flex-col gap-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
-      <h2 className="text-lg font-medium">Publicera en länk</h2>
+    <section id="dela-lank" className="sl-card flex flex-col gap-3 p-4">
+      <h2 className="text-lg font-medium">Dela länk</h2>
       {!signedIn && sessionReady ? (
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        <p className="text-sm sl-muted">
           Logga in för att publicera en länk.
         </p>
       ) : null}
@@ -634,11 +595,9 @@ function PostLinkForm({
             inputMode="url"
             value={url}
             onChange={(event) => setUrl(event.target.value)}
-            className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
+            className="sl-input"
           />
-          {errors.url ? (
-            <span className="text-red-700 dark:text-red-400">{errors.url}</span>
-          ) : null}
+          {errors.url ? <span className="sl-error">{errors.url}</span> : null}
         </label>
         <label className="flex flex-col gap-1 text-sm">
           Titel
@@ -646,11 +605,9 @@ function PostLinkForm({
             type="text"
             value={title}
             onChange={(event) => setTitle(event.target.value)}
-            className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
+            className="sl-input"
           />
-          {errors.title ? (
-            <span className="text-red-700 dark:text-red-400">{errors.title}</span>
-          ) : null}
+          {errors.title ? <span className="sl-error">{errors.title}</span> : null}
         </label>
         <label className="flex flex-col gap-1 text-sm">
           Beskrivning
@@ -658,55 +615,15 @@ function PostLinkForm({
             value={description}
             onChange={(event) => setDescription(event.target.value)}
             rows={3}
-            className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
+            className="sl-textarea"
           />
           {errors.description ? (
-            <span className="text-red-700 dark:text-red-400">
-              {errors.description}
-            </span>
+            <span className="sl-error">{errors.description}</span>
           ) : null}
         </label>
-        <label className="flex flex-col gap-1 text-sm">
-          Ämne
-          <select
-            value={topic}
-            onChange={(event) => setTopic(event.target.value)}
-            className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
-          >
-            <option value="">Välj ämne</option>
-            {TOPIC_TAGS.map((item) => (
-              <option key={item.slug} value={item.slug}>
-                {item.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <fieldset className="flex flex-col gap-2 text-sm">
-          <legend>Format (högst två)</legend>
-          {FORMAT_TAGS.map((item) => (
-            <label key={item.slug} className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={formats.includes(item.slug)}
-                onChange={(event) => {
-                  setFormats((current) => {
-                    if (event.target.checked) {
-                      if (current.length >= 2) {
-                        return current;
-                      }
-                      return [...current, item.slug];
-                    }
-                    return current.filter((slug) => slug !== item.slug);
-                  });
-                }}
-              />
-              {item.label}
-            </label>
-          ))}
-        </fieldset>
-        {tagError ? (
-          <span className="text-sm text-red-700 dark:text-red-400">{tagError}</span>
-        ) : null}
+        <TopicPicker topic={topic} onChange={setTopic} />
+        <FormatPicker formats={formats} onChange={setFormats} />
+        {tagError ? <span className="sl-error">{tagError}</span> : null}
         {signedIn ? (
           <fieldset className="flex flex-col gap-2 text-sm">
             <legend>Synlighet</legend>
@@ -739,7 +656,7 @@ function PostLinkForm({
                 ))}
               </div>
             ) : (
-              <p className="text-zinc-600 dark:text-zinc-400">
+              <p className="sl-muted">
                 Skapa en grupp för att dela länkar privat.
               </p>
             )}
@@ -748,16 +665,12 @@ function PostLinkForm({
         <button
           type="submit"
           disabled={pending || !sessionReady}
-          className="w-fit rounded-md bg-zinc-900 px-3 py-2 text-sm text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
+          className="sl-btn-primary w-fit"
         >
           {pending ? "Publicerar…" : "Publicera"}
         </button>
-        {formError ? (
-          <p className="text-sm text-red-700 dark:text-red-400">{formError}</p>
-        ) : null}
-        {success ? (
-          <p className="text-sm text-zinc-700 dark:text-zinc-300">{success}</p>
-        ) : null}
+        {formError ? <p className="sl-error">{formError}</p> : null}
+        {success ? <p className="text-sm">{success}</p> : null}
       </form>
     </section>
   );
@@ -849,7 +762,7 @@ function LinkCard({
   }
 
   return (
-    <li className="flex flex-col gap-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800 sm:flex-row">
+    <li className="sl-card flex flex-col gap-3 p-4 sm:flex-row">
       <VoteButtons
         linkId={link.id}
         score={link.score}
@@ -861,6 +774,7 @@ function LinkCard({
       />
 
       <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <Favicon url={link.url} />
         {href ? (
           <a
             href={href}
@@ -873,17 +787,28 @@ function LinkCard({
         ) : (
           <p className="break-words text-lg font-medium">{link.title}</p>
         )}
-        <p className="break-all text-sm text-zinc-600 dark:text-zinc-400">
-          {href ? displayHost(href) : link.url}
-        </p>
         {link.description ? (
           <p className="whitespace-pre-wrap break-words text-sm leading-6">
             {link.description}
           </p>
         ) : null}
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        {visiblePredefinedTags(link.tags).length > 0 ? (
+          <div className="flex flex-wrap gap-2">
+            {visiblePredefinedTags(link.tags).map((item) => (
+              <button
+                key={item.slug}
+                type="button"
+                onClick={() => onTagClick(item.slug)}
+                className="sl-chip"
+              >
+                {tagLabel(item.slug)}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        <p className="text-sm sl-muted">
           <UsernameLink username={username} displayName={displayName} /> ·{" "}
-          {formatDate(link.created_at)}
+          <time dateTime={link.created_at}>{formatRelativeTime(link.created_at)}</time>
         </p>
         <p className="text-sm">
           <Link
@@ -893,20 +818,6 @@ function LinkCard({
             {commentCountLabel(commentCount)}
           </Link>
         </p>
-        {visiblePredefinedTags(link.tags).length > 0 ? (
-          <div className="flex flex-wrap gap-2">
-            {visiblePredefinedTags(link.tags).map((item) => (
-              <button
-                key={item.slug}
-                type="button"
-                onClick={() => onTagClick(item.slug)}
-                className="min-h-8 rounded-full border border-zinc-300 px-3 py-1 text-xs dark:border-zinc-700"
-              >
-                {tagLabel(item.slug)}
-              </button>
-            ))}
-          </div>
-        ) : null}
 
         <div className="flex flex-wrap gap-2 pt-1">
           {isOwner ? (
@@ -916,7 +827,7 @@ function LinkCard({
                   type="button"
                   disabled={deletePending}
                   onClick={() => void onDelete()}
-                  className="rounded-md bg-zinc-900 px-3 py-2 text-sm text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
+                  className="sl-btn-primary"
                 >
                   {deletePending ? "Tar bort…" : "Bekräfta borttagning"}
                 </button>
@@ -924,7 +835,7 @@ function LinkCard({
                   type="button"
                   disabled={deletePending}
                   onClick={() => setConfirmDelete(false)}
-                  className="rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
+                  className="sl-btn"
                 >
                   Avbryt
                 </button>
@@ -933,7 +844,7 @@ function LinkCard({
               <button
                 type="button"
                 onClick={() => setConfirmDelete(true)}
-                className="rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
+                className="sl-btn"
               >
                 Ta bort
               </button>
@@ -949,7 +860,7 @@ function LinkCard({
               setReportOpen((open) => !open);
               setReportError(null);
             }}
-            className="rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
+            className="sl-btn"
           >
             Rapportera
           </button>
@@ -965,6 +876,8 @@ function LinkCard({
               />
               <button
                 type="button"
+                aria-pressed={bookmarked}
+                aria-label={bookmarked ? "Ta bort bokmärke" : "Spara bokmärke"}
                 onClick={() => {
                   const next = !bookmarked;
                   void setLinkBookmark(link.id, next)
@@ -975,7 +888,7 @@ function LinkCard({
                       ),
                     );
                 }}
-                className="rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
+                className="sl-btn"
               >
                 {bookmarked ? "Ta bort bokmärke" : "Spara bokmärke"}
               </button>
@@ -994,25 +907,21 @@ function LinkCard({
                 value={reason}
                 onChange={(event) => setReason(event.target.value)}
                 rows={2}
-                className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
+                className="sl-textarea"
               />
             </label>
-            {reportError ? (
-              <p className="text-sm text-red-700 dark:text-red-400">{reportError}</p>
-            ) : null}
+            {reportError ? <p className="sl-error">{reportError}</p> : null}
             <button
               type="submit"
               disabled={reportPending}
-              className="w-fit rounded-md bg-zinc-900 px-3 py-2 text-sm text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
+              className="sl-btn-primary w-fit"
             >
               {reportPending ? "Skickar…" : "Skicka rapport"}
             </button>
           </form>
         ) : null}
 
-        {cardMessage ? (
-          <p className="text-sm text-zinc-700 dark:text-zinc-300">{cardMessage}</p>
-        ) : null}
+        {cardMessage ? <p className="text-sm">{cardMessage}</p> : null}
       </div>
     </li>
   );

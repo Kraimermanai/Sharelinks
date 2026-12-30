@@ -33,6 +33,8 @@ npm run lint
 npm run build
 ```
 
+For local screenshots without Supabase credentials, start the dev server with `NEXT_PUBLIC_SHARELINKS_MOCK=1`. That fixture mode is ignored in production builds.
+
 ## Database
 
 Apply migrations in `supabase/migrations/` in filename order, in the Supabase SQL editor or with the Supabase CLI.
