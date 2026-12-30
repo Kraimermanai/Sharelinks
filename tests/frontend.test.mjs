@@ -13,13 +13,16 @@ import { safeExternalUrl } from "../lib/safe-url.ts";
 import {
   parseTagInput,
   validateCommentBody,
+  validateDisplayName,
   validateGroupName,
   validateLinkForm,
   validateMemberUsername,
+  validatePostTags,
   validateProfileForm,
   validateReportReason,
   validateSearch,
 } from "../lib/validation.ts";
+import { visiblePredefinedTags } from "../lib/tags.ts";
 import {
   applyVoteToScore,
   nextVoteValue,
@@ -315,7 +318,7 @@ describe("profile helpers", () => {
     });
     assert.equal(result.values, null);
     assert.match(result.errors.username ?? "", /användarnamn/i);
-    assert.match(result.errors.display_name ?? "", /50/);
+    assert.match(result.errors.display_name ?? "", /40/);
     assert.match(result.errors.bio ?? "", /280/);
     assert.match(result.errors.avatar ?? "", /avatar/i);
   });
@@ -333,5 +336,26 @@ describe("profile helpers", () => {
     assert.equal(isAvatarId("panda"), true);
     assert.equal(isAvatarId("upload.png"), false);
     assert.equal(normalizeAvatar("nope"), "fox");
+  });
+
+  test("requires a trimmed display name of 2-40 characters", () => {
+    assert.equal(validateDisplayName("  Ada  "), null);
+    assert.match(validateDisplayName(" ") ?? "", /visningsnamn/i);
+    assert.match(validateDisplayName("A") ?? "", /2/);
+    assert.match(validateDisplayName("n".repeat(41)) ?? "", /40/);
+    assert.match(validateDisplayName("Ada\nLovelace") ?? "", /kontrolltecken/);
+  });
+
+  test("requires one topic and at most two formats", () => {
+    assert.equal(validatePostTags("nyheter", ["artikel"]), null);
+    assert.match(validatePostTags("", []) ?? "", /ämne/i);
+    assert.match(validatePostTags("nyheter", ["artikel", "verktyg", "diskussion"]) ?? "", /två/);
+  });
+
+  test("hides legacy free-text tags from the visible tag list", () => {
+    assert.deepEqual(
+      visiblePredefinedTags(["nyheter", "sverige", "artikel"]).map((tag) => tag.slug),
+      ["nyheter", "artikel"],
+    );
   });
 });

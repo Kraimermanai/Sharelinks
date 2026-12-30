@@ -73,6 +73,7 @@ export async function listLinks(
     search?: string | null;
     limit?: number;
     offset?: number;
+    unseen?: boolean;
   } = {},
   client?: SupabaseClient | null,
 ): Promise<ListLinksResult> {
@@ -85,6 +86,7 @@ export async function listLinks(
     p_search: options.search ?? null,
     p_limit: limit,
     p_offset: offset,
+    p_unseen: options.unseen ?? false,
   });
   if (error) {
     throw error;

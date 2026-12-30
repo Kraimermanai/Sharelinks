@@ -23,6 +23,7 @@ import {
 } from "@/lib/profile";
 import { profilePath } from "@/lib/profile-path";
 import { displayHost, safeExternalUrl } from "@/lib/safe-url";
+import { tagLabel, visiblePredefinedTags } from "@/lib/tags";
 import { getBrowserSupabaseClient } from "@/lib/supabase";
 import {
   validateProfileForm,
@@ -112,8 +113,8 @@ export function ProfileApp({ username }: { username: string }) {
           </p>
           <h1 className="text-3xl font-semibold tracking-tight">ShareLinks</h1>
           <p className="max-w-xl text-zinc-600 dark:text-zinc-400">
-            Profiler visar användarnamn, valfritt visningsnamn, bio och
-            offentliga länkar.
+            Profiler visar visningsnamn, användarnamn, bio och offentliga
+            länkar.
           </p>
         </div>
         <AuthPanel session={session} />
@@ -258,14 +259,14 @@ function ProfileLinkItem({ link }: { link: ProfileLink }) {
           Visa länk och kommentarer
         </Link>
       </p>
-      {link.tags.length > 0 ? (
+      {visiblePredefinedTags(link.tags).length > 0 ? (
         <div className="flex flex-wrap gap-2">
-          {link.tags.map((name) => (
+          {visiblePredefinedTags(link.tags).map((item) => (
             <span
-              key={name}
+              key={item.slug}
               className="min-h-8 rounded-full border border-zinc-300 px-3 py-1 text-xs dark:border-zinc-700"
             >
-              {name}
+              {tagLabel(item.slug)}
             </span>
           ))}
         </div>

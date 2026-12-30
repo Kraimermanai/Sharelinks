@@ -86,7 +86,10 @@ export function AuthPanel({ session }: { session: SessionState }) {
       <div className="flex flex-col gap-2 sm:items-end">
         <p className="text-sm text-zinc-700 dark:text-zinc-300">
           Inloggad som{" "}
-          <UsernameLink username={session.username ?? "okänd användare"} />
+          <UsernameLink
+            username={session.username ?? "okänd användare"}
+            displayName={session.displayName}
+          />
           {session.email ? ` (${session.email})` : ""}.
         </p>
         <button

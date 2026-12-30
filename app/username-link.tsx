@@ -3,22 +3,25 @@ import { profilePath } from "@/lib/profile-path";
 
 export function UsernameLink({
   username,
+  displayName,
   className,
 }: {
   username: string | null | undefined;
+  displayName?: string | null;
   className?: string;
 }) {
-  const name = username?.trim() ?? "";
-  if (!name || name === "okänd" || name === "okänd användare") {
-    return <span className={className}>{name || "okänd"}</span>;
+  const handle = username?.trim() ?? "";
+  const label = (displayName?.trim() || handle).trim();
+  if (!handle || handle === "okänd" || handle === "okänd användare") {
+    return <span className={className}>{label || "okänd"}</span>;
   }
 
   return (
     <Link
-      href={profilePath(name)}
+      href={profilePath(handle)}
       className={className ?? "underline-offset-2 hover:underline"}
     >
-      {name}
+      {label}
     </Link>
   );
 }

@@ -15,7 +15,11 @@ import {
   type LinkComment,
 } from "@/lib/comments";
 import { swedishError } from "@/lib/errors";
-import { loadOwnVotes, loadUsernames } from "@/lib/feed-data";
+import { loadOwnVotes, loadProfileNames, type ProfileName } from "@/lib/feed-data";
+import { reportComment } from "@/lib/moderation";
+import { reportLink } from "@/lib/links";
+import { tagLabel, visiblePredefinedTags } from "@/lib/tags";
+import { validateReportReason } from "@/lib/validation";
 import { formatDate } from "@/lib/format-date";
 import { displayHost, safeExternalUrl } from "@/lib/safe-url";
 import { getBrowserSupabaseClient } from "@/lib/supabase";
@@ -42,7 +46,10 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
 
   const [link, setLink] = useState<LoadedLink | null>(null);
   const [comments, setComments] = useState<LinkComment[]>([]);
-  const [usernames, setUsernames] = useState<Record<string, string>>({});
+  const [profiles, setProfiles] = useState<Record<string, ProfileName>>({});
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [reportError, setReportError] = useState<string | null>(null);
   const [ownVote, setOwnVote] = useState<VoteValue>(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -74,7 +81,7 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
           return;
         }
         const [names, votes] = await Promise.all([
-          loadUsernames([
+          loadProfileNames([
             loaded.owner,
             ...rows.map((row) => row.user_id),
           ]),
@@ -87,7 +94,7 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
         }
         setLink(loaded);
         setComments(rows);
-        setUsernames(names);
+        setProfiles(names);
         setOwnVote(votes[loaded.id] ?? 0);
         setMissing(false);
         setError(null);
@@ -213,7 +220,10 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
                 </p>
               ) : null}
               <p className="text-sm text-zinc-600 dark:text-zinc-400">
-                <UsernameLink username={usernames[link.owner] ?? "okänd"} /> ·{" "}
+                <UsernameLink
+                  username={profiles[link.owner]?.username ?? "okänd"}
+                  displayName={profiles[link.owner]?.display_name}
+                /> ·{" "}
                 {formatDate(link.created_at)}
               </p>
               {link.group_id ? (
@@ -226,17 +236,74 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
                   </Link>
                 </p>
               ) : null}
-              {link.tags.length > 0 ? (
+              {visiblePredefinedTags(link.tags).length > 0 ? (
                 <div className="flex flex-wrap gap-2">
-                  {link.tags.map((name) => (
+                  {visiblePredefinedTags(link.tags).map((item) => (
                     <span
-                      key={name}
+                      key={item.slug}
                       className="min-h-8 rounded-full border border-zinc-300 px-3 py-1 text-xs dark:border-zinc-700"
                     >
-                      {name}
+                      {tagLabel(item.slug)}
                     </span>
                   ))}
                 </div>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => {
+                  if (!signedIn) {
+                    setActionMessage(promptSignIn("Logga in för att rapportera en länk."));
+                    return;
+                  }
+                  setReportOpen((open) => !open);
+                  setReportError(null);
+                }}
+                className="w-fit rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
+              >
+                Rapportera länk
+              </button>
+              {reportOpen ? (
+                <form
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    const nextError = validateReportReason(reason);
+                    setReportError(nextError);
+                    if (nextError) {
+                      return;
+                    }
+                    void reportLink(link.id, reason.trim())
+                      .then(() => {
+                        setReason("");
+                        setReportOpen(false);
+                        setActionMessage("Tack, rapporten är skickad.");
+                      })
+                      .catch((caught) =>
+                        setReportError(
+                          swedishError(caught, "Kunde inte skicka rapporten."),
+                        ),
+                      );
+                  }}
+                  className="flex flex-col gap-2"
+                >
+                  <label className="flex flex-col gap-1 text-sm">
+                    Anledning
+                    <textarea
+                      value={reason}
+                      onChange={(event) => setReason(event.target.value)}
+                      rows={2}
+                      className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
+                    />
+                  </label>
+                  {reportError ? (
+                    <p className="text-sm text-red-700 dark:text-red-400">{reportError}</p>
+                  ) : null}
+                  <button
+                    type="submit"
+                    className="w-fit rounded-md bg-zinc-900 px-3 py-2 text-sm text-white dark:bg-zinc-100 dark:text-zinc-900"
+                  >
+                    Skicka rapport
+                  </button>
+                </form>
               ) : null}
               </div>
             </article>
@@ -261,11 +328,11 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
                 }
                 onPosted={async () => {
                   const rows = await listComments(linkId);
-                  const names = await loadUsernames(
+                  const names = await loadProfileNames(
                     rows.map((row) => row.user_id),
                   );
                   setComments(rows);
-                  setUsernames((current) => ({ ...current, ...names }));
+                  setProfiles((current) => ({ ...current, ...names }));
                 }}
                 linkId={linkId}
               />
@@ -280,8 +347,15 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
                     <CommentItem
                       key={comment.id}
                       comment={comment}
-                      username={usernames[comment.user_id] ?? "okänd"}
+                      username={profiles[comment.user_id]?.username ?? "okänd"}
+                      displayName={profiles[comment.user_id]?.display_name ?? ""}
+                      signedIn={signedIn}
                       canDelete={userId === comment.user_id}
+                      onNeedSignIn={() =>
+                        setActionMessage(
+                          promptSignIn("Logga in för att rapportera en kommentar."),
+                        )
+                      }
                       onDeleted={() => {
                         setComments((current) =>
                           current.filter((item) => item.id !== comment.id),
@@ -396,17 +470,27 @@ function CommentForm({
 function CommentItem({
   comment,
   username,
+  displayName,
+  signedIn,
   canDelete,
   onDeleted,
+  onNeedSignIn,
 }: {
   comment: LinkComment;
   username: string;
+  displayName: string;
+  signedIn: boolean;
   canDelete: boolean;
   onDeleted: () => void;
+  onNeedSignIn: () => void;
 }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [reportError, setReportError] = useState<string | null>(null);
+  const [reportMessage, setReportMessage] = useState<string | null>(null);
   const deleteLock = useRef(false);
 
   async function onDelete() {
@@ -430,11 +514,72 @@ function CommentItem({
   return (
     <li className="flex flex-col gap-2 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
       <p className="text-sm text-zinc-600 dark:text-zinc-400">
-        <UsernameLink username={username} /> · {formatDate(comment.created_at)}
+        <UsernameLink username={username} displayName={displayName} /> ·{" "}
+        {formatDate(comment.created_at)}
       </p>
       <p className="whitespace-pre-wrap break-words text-sm leading-6">
         {comment.body}
       </p>
+      <button
+        type="button"
+        onClick={() => {
+          if (!signedIn) {
+            onNeedSignIn();
+            return;
+          }
+          setReportOpen((open) => !open);
+          setReportError(null);
+        }}
+        className="w-fit rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
+      >
+        Rapportera
+      </button>
+      {reportOpen ? (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            const nextError = validateReportReason(reason);
+            setReportError(nextError);
+            if (nextError) {
+              return;
+            }
+            void reportComment(comment.id, reason.trim())
+              .then(() => {
+                setReason("");
+                setReportOpen(false);
+                setReportMessage("Tack, rapporten är skickad.");
+              })
+              .catch((caught) =>
+                setReportError(
+                  swedishError(caught, "Kunde inte skicka rapporten."),
+                ),
+              );
+          }}
+          className="flex flex-col gap-2"
+        >
+          <label className="flex flex-col gap-1 text-sm">
+            Anledning
+            <textarea
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+              rows={2}
+              className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
+            />
+          </label>
+          {reportError ? (
+            <p className="text-sm text-red-700 dark:text-red-400">{reportError}</p>
+          ) : null}
+          <button
+            type="submit"
+            className="w-fit rounded-md bg-zinc-900 px-3 py-2 text-sm text-white dark:bg-zinc-100 dark:text-zinc-900"
+          >
+            Skicka rapport
+          </button>
+        </form>
+      ) : null}
+      {reportMessage ? (
+        <p className="text-sm text-zinc-700 dark:text-zinc-300">{reportMessage}</p>
+      ) : null}
       {canDelete ? (
         confirmDelete ? (
           <div className="flex flex-wrap gap-2">

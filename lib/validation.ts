@@ -9,7 +9,9 @@ export const REPORT_REASON_MAX = 500;
 export const COMMENT_MAX = 2000;
 export const USERNAME_MIN = 3;
 export const USERNAME_MAX = 32;
-export const DISPLAY_NAME_MAX = 50;
+export const DISPLAY_NAME_MIN = 2;
+export const DISPLAY_NAME_MAX = 40;
+export const DISPLAY_NAME_LEGACY_MAX = 50;
 export const BIO_MAX = 280;
 export const GROUP_NAME_MAX = 80;
 export const GROUPS_PER_SHARE_MAX = 10;
@@ -165,6 +167,32 @@ export function validateMemberUsername(raw: string): string | null {
   return null;
 }
 
+const CONTROL_CHARS = /[\u0000-\u001F\u007F-\u009F]/;
+
+export function validateDisplayName(raw: string): string | null {
+  const name = raw.trim();
+  if (!name) {
+    return "Ange ett visningsnamn.";
+  }
+  if (CONTROL_CHARS.test(name)) {
+    return "Visningsnamnet får inte innehålla kontrolltecken.";
+  }
+  if (name.length < DISPLAY_NAME_MIN || name.length > DISPLAY_NAME_MAX) {
+    return `Visningsnamnet måste vara ${DISPLAY_NAME_MIN}–${DISPLAY_NAME_MAX} tecken.`;
+  }
+  return null;
+}
+
+export function validatePostTags(topic: string, formats: string[]): string | null {
+  if (!topic) {
+    return "Välj ett ämne.";
+  }
+  if (formats.length > 2) {
+    return "Välj högst två format.";
+  }
+  return null;
+}
+
 export function validateCommentBody(raw: string): string | null {
   const body = raw.trim();
   if (!body) {
@@ -211,8 +239,9 @@ export function validateProfileForm(input: ProfileFormInput): {
       "Användarnamnet får bara innehålla a–z, A–Z, 0–9 och understreck.";
   }
 
-  if (display_name.length > DISPLAY_NAME_MAX) {
-    errors.display_name = `Visningsnamnet får vara högst ${DISPLAY_NAME_MAX} tecken.`;
+  const displayNameError = validateDisplayName(display_name);
+  if (displayNameError) {
+    errors.display_name = displayNameError;
   }
 
   if (bio.length > BIO_MAX) {

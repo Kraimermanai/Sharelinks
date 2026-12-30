@@ -27,28 +27,36 @@ import {
 } from "@/lib/feed";
 import {
   loadOwnVotes,
-  loadTagNames,
-  loadUsernames,
+  loadProfileNames,
+  type ProfileName,
 } from "@/lib/feed-data";
+import { listOwnGroups, type ShareGroup } from "@/lib/groups";
 import {
-  createGroupLink,
-  listOwnGroups,
-  shareLinkToGroups,
-  type ShareGroup,
-} from "@/lib/groups";
-import {
-  createLink,
   deleteOwnLink,
   listLinks,
   reportLink,
   type LinkSort,
   type ListedLink,
 } from "@/lib/links";
+import {
+  listOwnBookmarkIds,
+  listOwnSeenIds,
+  markLinkSeen,
+  postLink,
+  setLinkBookmark,
+} from "@/lib/moderation";
+import {
+  FORMAT_TAGS,
+  TOPIC_TAGS,
+  tagLabel,
+  visiblePredefinedTags,
+} from "@/lib/tags";
 import { displayHost, safeExternalUrl } from "@/lib/safe-url";
 import { getBrowserSupabaseClient } from "@/lib/supabase";
 import {
   GROUPS_PER_SHARE_MAX,
   validateLinkForm,
+  validatePostTags,
   validateReportReason,
   validateSearch,
   type FieldErrors,
@@ -78,6 +86,7 @@ export function ShareLinksApp() {
 
   const [sort, setSort] = useState<LinkSort>("latest");
   const [tag, setTag] = useState("");
+  const [unseenOnly, setUnseenOnly] = useState(false);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [searchError, setSearchError] = useState<string | null>(null);
@@ -85,12 +94,13 @@ export function ShareLinksApp() {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [feedError, setFeedError] = useState<string | null>(null);
-  const [usernames, setUsernames] = useState<Record<string, string>>({});
+  const [profiles, setProfiles] = useState<Record<string, ProfileName>>({});
   const [ownVotes, setOwnVotes] = useState<Record<string, VoteValue>>({});
+  const [seenIds, setSeenIds] = useState<Set<string>>(new Set());
+  const [bookmarkIds, setBookmarkIds] = useState<Set<string>>(new Set());
   const [commentCounts, setCommentCounts] = useState<Record<string, number>>(
     {},
   );
-  const [tagNames, setTagNames] = useState<string[]>([]);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const requestId = useRef(0);
@@ -103,48 +113,33 @@ export function ShareLinksApp() {
       replace: boolean,
       startedRequest: number,
     ) => {
-      const [names, votes, counts] = await Promise.all([
-        loadUsernames(items.map((item) => item.owner)),
+      const ids = items.map((item) => item.id);
+      const [names, votes, counts, seen, bookmarks] = await Promise.all([
+        loadProfileNames(items.map((item) => item.owner)),
         userId
-          ? loadOwnVotes(
-              userId,
-              items.map((item) => item.id),
-            )
+          ? loadOwnVotes(userId, ids)
           : Promise.resolve({}),
-        loadCommentCounts(items.map((item) => item.id)).catch(() => ({})),
+        loadCommentCounts(ids).catch(() => ({})),
+        userId ? listOwnSeenIds(ids).catch(() => new Set<string>()) : Promise.resolve(new Set<string>()),
+        userId
+          ? listOwnBookmarkIds(ids).catch(() => new Set<string>())
+          : Promise.resolve(new Set<string>()),
       ]);
       if (!isCurrentFeedRequest(startedRequest, requestId.current)) {
         return;
       }
-      setUsernames((current) => (replace ? names : { ...current, ...names }));
+      setProfiles((current) => (replace ? names : { ...current, ...names }));
       setOwnVotes((current) => (replace ? votes : { ...current, ...votes }));
       setCommentCounts((current) =>
         replace ? counts : { ...current, ...counts },
       );
+      setSeenIds((current) => (replace ? seen : new Set([...current, ...seen])));
+      setBookmarkIds((current) =>
+        replace ? bookmarks : new Set([...current, ...bookmarks]),
+      );
     },
     [userId],
   );
-
-  useEffect(() => {
-    if (!getBrowserSupabaseClient()) {
-      return;
-    }
-    let cancelled = false;
-    async function run() {
-      try {
-        const names = await loadTagNames();
-        if (!cancelled) {
-          setTagNames(names);
-        }
-      } catch {
-        // Tag list is optional; the feed can still load.
-      }
-    }
-    void run();
-    return () => {
-      cancelled = true;
-    };
-  }, [reloadKey]);
 
   useEffect(() => {
     if (!getBrowserSupabaseClient()) {
@@ -161,6 +156,7 @@ export function ShareLinksApp() {
           search: search || null,
           limit: FEED_PAGE_SIZE,
           offset: 0,
+          unseen: unseenOnly,
         });
         if (cancelled || currentRequest !== requestId.current) {
           return;
@@ -191,7 +187,7 @@ export function ShareLinksApp() {
     return () => {
       cancelled = true;
     };
-  }, [hydrateExtras, reloadKey, search, sort, tag, userId]);
+  }, [hydrateExtras, reloadKey, search, sort, tag, unseenOnly, userId]);
 
   function reloadFeed() {
     setLoading(true);
@@ -222,6 +218,7 @@ export function ShareLinksApp() {
         search: search || null,
         limit: FEED_PAGE_SIZE,
         offset: feed.items.length,
+        unseen: unseenOnly,
       });
       if (currentRequest !== requestId.current) {
         return;
@@ -259,11 +256,11 @@ export function ShareLinksApp() {
   }
 
   const emptyLabel = useMemo(() => {
-    if (search || tag) {
+    if (search || tag || unseenOnly) {
       return "Inga länkar matchade.";
     }
     return "Inga länkar ännu.";
-  }, [search, tag]);
+  }, [search, tag, unseenOnly]);
 
   return (
     <div className="mx-auto flex min-h-screen w-full max-w-3xl flex-col gap-8 px-4 py-8 sm:px-6 sm:py-12">
@@ -323,7 +320,7 @@ export function ShareLinksApp() {
 
               <div className="flex flex-col gap-3 sm:flex-row">
                 <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
-                  Tagg
+                  Ämne eller format
                   <select
                     value={tag}
                     onChange={(event) => {
@@ -331,14 +328,37 @@ export function ShareLinksApp() {
                     }}
                     className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
                   >
-                    <option value="">Alla taggar</option>
-                    {tagNames.map((name) => (
-                      <option key={name} value={name}>
-                        {name}
-                      </option>
-                    ))}
+                    <option value="">Alla</option>
+                    <optgroup label="Ämne">
+                      {TOPIC_TAGS.map((item) => (
+                        <option key={item.slug} value={item.slug}>
+                          {item.label}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Format">
+                      {FORMAT_TAGS.map((item) => (
+                        <option key={item.slug} value={item.slug}>
+                          {item.label}
+                        </option>
+                      ))}
+                    </optgroup>
                   </select>
                 </label>
+                {signedIn ? (
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={unseenOnly}
+                      onChange={(event) => {
+                        setLoading(true);
+                        setLoadingMore(false);
+                        setUnseenOnly(event.target.checked);
+                      }}
+                    />
+                    Osedda
+                  </label>
+                ) : null}
                 <form
                   onSubmit={onSearch}
                   className="flex min-w-0 flex-[2] flex-col gap-1 text-sm"
@@ -404,11 +424,28 @@ export function ShareLinksApp() {
                 <LinkCard
                   key={link.id}
                   link={link}
-                  username={usernames[link.owner] ?? "okänd"}
+                  username={profiles[link.owner]?.username ?? "okänd"}
+                  displayName={profiles[link.owner]?.display_name ?? ""}
                   commentCount={commentCounts[link.id] ?? 0}
                   ownVote={ownVotes[link.id] ?? 0}
                   signedIn={signedIn}
                   isOwner={userId === link.owner}
+                  seen={seenIds.has(link.id)}
+                  bookmarked={bookmarkIds.has(link.id)}
+                  onSeen={() =>
+                    setSeenIds((current) => new Set([...current, link.id]))
+                  }
+                  onBookmark={(value) =>
+                    setBookmarkIds((current) => {
+                      const next = new Set(current);
+                      if (value) {
+                        next.add(link.id);
+                      } else {
+                        next.delete(link.id);
+                      }
+                      return next;
+                    })
+                  }
                   onNeedSignIn={(text) => setActionMessage(promptSignIn(text))}
                   onScore={(score) =>
                     setFeed((current) => ({
@@ -475,8 +512,10 @@ function PostLinkForm({
   const [url, setUrl] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [tags, setTags] = useState("");
+  const [topic, setTopic] = useState("");
+  const [formats, setFormats] = useState<string[]>([]);
   const [errors, setErrors] = useState<FieldErrors>({});
+  const [tagError, setTagError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
@@ -519,11 +558,13 @@ function PostLinkForm({
       return;
     }
 
-    const result = validateLinkForm({ url, title, description, tags });
+    const result = validateLinkForm({ url, title, description, tags: "" });
+    const nextTagError = validatePostTags(topic, formats);
     setErrors(result.errors);
+    setTagError(nextTagError);
     setFormError(null);
     setSuccess(null);
-    if (!result.values) {
+    if (!result.values || nextTagError) {
       return;
     }
 
@@ -538,33 +579,20 @@ function PostLinkForm({
 
     setPending(true);
     try {
-      if (sharePublic) {
-        const created = await createLink(result.values);
-        const linkId =
-          created && typeof created === "object" && "id" in created
-            ? String((created as { id: string }).id)
-            : null;
-        if (selectedGroups.length > 0) {
-          if (!linkId) {
-            throw new Error("link not found");
-          }
-          await shareLinkToGroups(linkId, selectedGroups);
-        }
-      } else {
-        for (const groupId of selectedGroups) {
-          await createGroupLink({
-            groupId,
-            url: result.values.url,
-            title: result.values.title,
-            description: result.values.description,
-            tags: result.values.tags,
-          });
-        }
-      }
+      await postLink({
+        url: result.values.url,
+        title: result.values.title,
+        description: result.values.description,
+        topic,
+        formats,
+        isPublic: sharePublic,
+        groupIds: selectedGroups,
+      });
       setUrl("");
       setTitle("");
       setDescription("");
-      setTags("");
+      setTopic("");
+      setFormats([]);
       setSelectedGroups([]);
       setSharePublic(true);
       setSuccess(
@@ -631,18 +659,46 @@ function PostLinkForm({
           ) : null}
         </label>
         <label className="flex flex-col gap-1 text-sm">
-          Taggar
-          <input
-            type="text"
-            value={tags}
-            onChange={(event) => setTags(event.target.value)}
-            placeholder="nyheter, sverige"
+          Ämne
+          <select
+            value={topic}
+            onChange={(event) => setTopic(event.target.value)}
             className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
-          />
-          {errors.tags ? (
-            <span className="text-red-700 dark:text-red-400">{errors.tags}</span>
-          ) : null}
+          >
+            <option value="">Välj ämne</option>
+            {TOPIC_TAGS.map((item) => (
+              <option key={item.slug} value={item.slug}>
+                {item.label}
+              </option>
+            ))}
+          </select>
         </label>
+        <fieldset className="flex flex-col gap-2 text-sm">
+          <legend>Format (högst två)</legend>
+          {FORMAT_TAGS.map((item) => (
+            <label key={item.slug} className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={formats.includes(item.slug)}
+                onChange={(event) => {
+                  setFormats((current) => {
+                    if (event.target.checked) {
+                      if (current.length >= 2) {
+                        return current;
+                      }
+                      return [...current, item.slug];
+                    }
+                    return current.filter((slug) => slug !== item.slug);
+                  });
+                }}
+              />
+              {item.label}
+            </label>
+          ))}
+        </fieldset>
+        {tagError ? (
+          <span className="text-sm text-red-700 dark:text-red-400">{tagError}</span>
+        ) : null}
         {signedIn ? (
           <fieldset className="flex flex-col gap-2 text-sm">
             <legend>Synlighet</legend>
@@ -702,27 +758,37 @@ function PostLinkForm({
 function LinkCard({
   link,
   username,
+  displayName,
   commentCount,
   ownVote,
   signedIn,
   isOwner,
+  seen,
+  bookmarked,
   onNeedSignIn,
   onScore,
   onOwnVote,
   onDeleted,
   onTagClick,
+  onSeen,
+  onBookmark,
 }: {
   link: ListedLink;
   username: string;
+  displayName: string;
   commentCount: number;
   ownVote: VoteValue;
   signedIn: boolean;
   isOwner: boolean;
+  seen: boolean;
+  bookmarked: boolean;
   onNeedSignIn: (message: string) => void;
   onScore: (score: number) => void;
   onOwnVote: (value: VoteValue) => void;
   onDeleted: () => void;
   onTagClick: (tag: string) => void;
+  onSeen: () => void;
+  onBookmark: (value: boolean) => void;
 }) {
   const href = safeExternalUrl(link.url);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -808,7 +874,8 @@ function LinkCard({
           </p>
         ) : null}
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          <UsernameLink username={username} /> · {formatDate(link.created_at)}
+          <UsernameLink username={username} displayName={displayName} /> ·{" "}
+          {formatDate(link.created_at)}
         </p>
         <p className="text-sm">
           <Link
@@ -818,16 +885,16 @@ function LinkCard({
             {commentCountLabel(commentCount)}
           </Link>
         </p>
-        {link.tags.length > 0 ? (
+        {visiblePredefinedTags(link.tags).length > 0 ? (
           <div className="flex flex-wrap gap-2">
-            {link.tags.map((name) => (
+            {visiblePredefinedTags(link.tags).map((item) => (
               <button
-                key={name}
+                key={item.slug}
                 type="button"
-                onClick={() => onTagClick(name)}
+                onClick={() => onTagClick(item.slug)}
                 className="min-h-8 rounded-full border border-zinc-300 px-3 py-1 text-xs dark:border-zinc-700"
               >
-                {name}
+                {tagLabel(item.slug)}
               </button>
             ))}
           </div>
@@ -878,6 +945,42 @@ function LinkCard({
           >
             Rapportera
           </button>
+          {signedIn ? (
+            <>
+              <button
+                type="button"
+                disabled={seen}
+                onClick={() => {
+                  void markLinkSeen(link.id)
+                    .then(onSeen)
+                    .catch((error) =>
+                      setCardMessage(
+                        swedishError(error, "Kunde inte markera länken som sedd."),
+                      ),
+                    );
+                }}
+                className="rounded-md border border-zinc-300 px-3 py-2 text-sm disabled:opacity-60 dark:border-zinc-700"
+              >
+                {seen ? "Sedd" : "Markera som sedd"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !bookmarked;
+                  void setLinkBookmark(link.id, next)
+                    .then(() => onBookmark(next))
+                    .catch((error) =>
+                      setCardMessage(
+                        swedishError(error, "Kunde inte uppdatera bokmärket."),
+                      ),
+                    );
+                }}
+                className="rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
+              >
+                {bookmarked ? "Ta bort bokmärke" : "Spara bokmärke"}
+              </button>
+            </>
+          ) : null}
         </div>
 
         {reportOpen ? (
