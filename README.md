@@ -40,9 +40,10 @@ Apply migrations in `supabase/migrations/` in filename order, in the Supabase SQ
 Rules of note:
 
 - Only `http://` and `https://` URLs with a host are stored.
-- User-supplied text has length limits (username 3–32, title 1–200, description ≤ 2000, URL ≤ 2048, tag 1–32, report reason 1–500, comment 1–2000).
+- User-supplied text has length limits (username 3–32, display name ≤ 50, bio ≤ 280, title 1–200, description ≤ 2000, URL ≤ 2048, tag 1–32, report reason 1–500, comment 1–2000).
 - Tag names are stored lowercase and may include `å`, `ä`, and `ö`. Any signed-in user may create a tag; tags are shared and cannot be renamed or deleted by users. Only a link’s owner may attach or detach tags on that link.
 - Signing up, including the first Google sign-in, creates a profile automatically. The generated username is random, unique case-insensitively, and is not taken from the email address or Google profile name. Username collisions are retried so signup still succeeds.
+- Public profiles live at `/u/[username]`. They show username, optional display name, short bio, a preset avatar, and that user's public links. Email and Google profile data are not stored on `profiles`. Only the owner may edit their profile, including the username. Avatar must be one of `fox`, `owl`, `cat`, `bear`, `rabbit`, `panda`.
 - `links.score` is maintained by a trigger from the vote sum. Concurrent votes on the same link take a row lock so the stored score stays correct. Owners cannot write `score` or `created_at`.
 - Signed-in users set, change, or remove their own vote with `set_own_vote(link_id, value)`. Pass `1`, `-1`, or `0` to remove. Votes remain publicly readable. Direct table upsert is not granted.
 - Deleting a link cascades to its votes, tag joins, reports, and comments.
@@ -62,6 +63,7 @@ The frontend calls these Postgres RPCs with the anon key and the signed-in user'
 - `set_own_vote(link_id, value)` — signed-in users only.
 - `create_comment(link_id, body)` — signed-in users only. Stores trimmed plain text.
 - `delete_own_comment(comment_id)` — deletes the caller's own comment.
+- `get_profile_by_username(username)` — public. Case-insensitive lookup that returns only public profile fields.
 
 URL normalization trims the input, lowercases the scheme and host, converts internationalized labels to punycode, drops default ports, and turns an empty path into `/`. Only `http` and `https` are accepted.
 
@@ -133,4 +135,4 @@ The repository contains no Google or Supabase secrets. Create the OAuth client y
 
 ## Out of scope
 
-Link previews, bookmarks, admin view, and username editing are not part of this step.
+Link previews, bookmarks, admin view, groups, and avatar image upload are not part of this step.

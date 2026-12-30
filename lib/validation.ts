@@ -7,6 +7,20 @@ export const TAGS_PER_LINK_MAX = 10;
 export const SEARCH_MAX = 200;
 export const REPORT_REASON_MAX = 500;
 export const COMMENT_MAX = 2000;
+export const USERNAME_MIN = 3;
+export const USERNAME_MAX = 32;
+export const DISPLAY_NAME_MAX = 50;
+export const BIO_MAX = 280;
+
+const USERNAME_FORMAT = /^[A-Za-z0-9_]+$/;
+const ALLOWED_AVATARS = new Set([
+  "fox",
+  "owl",
+  "cat",
+  "bear",
+  "rabbit",
+  "panda",
+]);
 
 const TAG_FORMAT = /^[a-z0-9åäö]+(?:-[a-z0-9åäö]+)*$/;
 
@@ -133,4 +147,61 @@ export function validateCommentBody(raw: string): string | null {
     return `Kommentaren får vara högst ${COMMENT_MAX} tecken.`;
   }
   return null;
+}
+
+export type ProfileFormInput = {
+  username: string;
+  display_name: string;
+  bio: string;
+  avatar: string;
+};
+
+export type ProfileFormValues = {
+  username: string;
+  display_name: string;
+  bio: string;
+  avatar: string;
+};
+
+export type ProfileFieldErrors = Partial<Record<keyof ProfileFormInput, string>>;
+
+export function validateProfileForm(input: ProfileFormInput): {
+  values: ProfileFormValues | null;
+  errors: ProfileFieldErrors;
+} {
+  const errors: ProfileFieldErrors = {};
+  const username = input.username.trim();
+  const display_name = input.display_name.trim();
+  const bio = input.bio.trim();
+  const avatar = input.avatar.trim();
+
+  if (!username) {
+    errors.username = "Ange ett användarnamn.";
+  } else if (username.length < USERNAME_MIN || username.length > USERNAME_MAX) {
+    errors.username = `Användarnamnet måste vara ${USERNAME_MIN}–${USERNAME_MAX} tecken.`;
+  } else if (!USERNAME_FORMAT.test(username)) {
+    errors.username =
+      "Användarnamnet får bara innehålla a–z, A–Z, 0–9 och understreck.";
+  }
+
+  if (display_name.length > DISPLAY_NAME_MAX) {
+    errors.display_name = `Visningsnamnet får vara högst ${DISPLAY_NAME_MAX} tecken.`;
+  }
+
+  if (bio.length > BIO_MAX) {
+    errors.bio = `Bion får vara högst ${BIO_MAX} tecken.`;
+  }
+
+  if (!ALLOWED_AVATARS.has(avatar)) {
+    errors.avatar = "Välj en avatar från listan.";
+  }
+
+  if (Object.keys(errors).length > 0) {
+    return { values: null, errors };
+  }
+
+  return {
+    values: { username, display_name, bio, avatar },
+    errors: {},
+  };
 }
