@@ -133,6 +133,95 @@ export async function listGroupMembers(
   }));
 }
 
+export async function leaveGroup(
+  groupId: string,
+  client?: SupabaseClient | null,
+) {
+  const supabase = requireClient(client);
+  const { data, error } = await supabase.rpc("leave_group", {
+    p_group_id: groupId,
+  });
+  if (error) {
+    throw error;
+  }
+  return data;
+}
+
+export type GroupInvite = {
+  id: string;
+  created_at: string;
+  expires_at: string;
+};
+
+export type CreatedGroupInvite = GroupInvite & {
+  token: string;
+};
+
+export async function createGroupInvite(
+  groupId: string,
+  expiresInDays: 1 | 7 | 30 = 7,
+  client?: SupabaseClient | null,
+): Promise<CreatedGroupInvite> {
+  const supabase = requireClient(client);
+  const { data, error } = await supabase.rpc("create_group_invite", {
+    p_group_id: groupId,
+    p_expires_in_days: expiresInDays,
+  });
+  if (error) {
+    throw error;
+  }
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row || typeof row !== "object" || !("token" in row) || !row.token) {
+    throw new Error("invite is invalid or expired");
+  }
+  return row as CreatedGroupInvite;
+}
+
+export async function listGroupInvites(
+  groupId: string,
+  client?: SupabaseClient | null,
+): Promise<GroupInvite[]> {
+  const supabase = requireClient(client);
+  const { data, error } = await supabase.rpc("list_group_invites", {
+    p_group_id: groupId,
+  });
+  if (error) {
+    throw error;
+  }
+  return (data ?? []) as GroupInvite[];
+}
+
+export async function revokeGroupInvite(
+  inviteId: string,
+  client?: SupabaseClient | null,
+) {
+  const supabase = requireClient(client);
+  const { data, error } = await supabase.rpc("revoke_group_invite", {
+    p_invite_id: inviteId,
+  });
+  if (error) {
+    throw error;
+  }
+  return data;
+}
+
+export async function acceptGroupInvite(
+  token: string,
+  client?: SupabaseClient | null,
+): Promise<string> {
+  const supabase = requireClient(client);
+  const { data, error } = await supabase.rpc("accept_group_invite", {
+    p_token: token,
+  });
+  if (error) {
+    throw error;
+  }
+  if (!data || typeof data !== "string") {
+    throw new Error("invite is invalid or expired");
+  }
+  return data;
+}
+
 export async function listGroupLinks(
   groupId: string,
   options: { limit?: number; offset?: number } = {},

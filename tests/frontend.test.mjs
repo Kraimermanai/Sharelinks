@@ -17,7 +17,12 @@ import {
 } from "../lib/safe-url.ts";
 import { formatRelativeTime } from "../lib/format-date.ts";
 import { isMockMode } from "../lib/mock-mode.ts";
-import { resolveTheme, themeToggleLabel } from "../lib/theme.ts";
+import {
+  readStoredTheme,
+  resolveTheme,
+  themeToggleLabel,
+  writeStoredTheme,
+} from "../lib/theme.ts";
 import { seenToggleLabel, showCommentReport } from "../lib/ui-copy.ts";
 import {
   parseTagInput,
@@ -299,6 +304,21 @@ describe("Swedish backend errors", () => {
       swedishError({ message: "group owner cannot be removed" }, "fallback"),
       "Gruppägaren kan inte tas bort.",
     );
+    assert.equal(
+      swedishError({ message: "group owner cannot leave" }, "fallback"),
+      "Som ägare kan du inte lämna gruppen. Ta bort gruppen i stället.",
+    );
+    assert.equal(
+      swedishError({ message: "invite is invalid or expired" }, "fallback"),
+      "Inbjudan är ogiltig eller har gått ut.",
+    );
+    assert.equal(
+      swedishError(
+        { message: "rate limit exceeded for group invites" },
+        "fallback",
+      ),
+      "Du har nått gränsen för att använda inbjudningar. Försök igen senare.",
+    );
   });
 });
 
@@ -402,6 +422,39 @@ describe("design B helpers", () => {
     assert.equal(resolveTheme("light"), "light");
     assert.equal(themeToggleLabel("dark"), "Byt till ljust läge");
     assert.equal(themeToggleLabel("light"), "Byt till mörkt läge");
+  });
+
+  test("falls back to the dark theme when localStorage throws", () => {
+    const original = globalThis.localStorage;
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      value: {
+        getItem() {
+          throw new Error("blocked");
+        },
+        setItem() {
+          throw new Error("blocked");
+        },
+      },
+    });
+    try {
+      assert.equal(readStoredTheme(), "dark");
+      writeStoredTheme("light");
+    } finally {
+      Object.defineProperty(globalThis, "localStorage", {
+        configurable: true,
+        value: original,
+      });
+    }
+  });
+
+  test("keeps relative time stable when now is passed in", () => {
+    const now = Date.parse("2026-12-30T12:00:00Z");
+    assert.equal(formatRelativeTime("2026-12-30T11:59:40Z", now), "nyss");
+    assert.equal(
+      formatRelativeTime("2026-12-30T11:59:40Z", now),
+      formatRelativeTime("2026-12-30T11:59:40Z", now),
+    );
   });
 
   test("keeps mock mode off unless the dev flag is set", () => {

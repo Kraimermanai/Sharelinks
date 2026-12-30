@@ -20,7 +20,7 @@ import { useSession } from "./use-session";
 import { VoteButtons } from "./vote-buttons";
 import { commentCountLabel, loadCommentCounts } from "@/lib/comments";
 import { swedishError } from "@/lib/errors";
-import { formatRelativeTime } from "@/lib/format-date";
+import { RelativeTime } from "./relative-time";
 import {
   applyListPage,
   emptyFeedState,
@@ -849,7 +849,7 @@ function LinkCard({
         ) : null}
         <p className="text-sm sl-muted">
           <UsernameLink username={username} displayName={displayName} /> ·{" "}
-          <time dateTime={link.created_at}>{formatRelativeTime(link.created_at)}</time>
+          <RelativeTime value={link.created_at} />
         </p>
         <p className="text-sm">
           <Link

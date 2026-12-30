@@ -7,6 +7,8 @@ import type { PublicProfile } from "./profile";
 export const MOCK_USER_ID = "11111111-1111-4111-8111-111111111111";
 export const MOCK_OTHER_ID = "22222222-2222-4222-8222-222222222222";
 export const MOCK_GROUP_ID = "33333333-3333-4333-8333-333333333333";
+export const MOCK_MEMBER_GROUP_ID = "44444444-4444-4444-8444-444444444444";
+export const MOCK_INVITE_TOKEN = "mockInviteTokenForScreenshotsOnly12";
 
 export const MOCK_PROFILES: Record<string, PublicProfile> = {
   [MOCK_USER_ID]: {
@@ -151,6 +153,12 @@ export const MOCK_GROUPS: ShareGroup[] = [
     name: "Designlabbet",
     owner: MOCK_USER_ID,
     created_at: hoursAgo(80),
+  },
+  {
+    id: MOCK_MEMBER_GROUP_ID,
+    name: "Läsgruppen",
+    owner: MOCK_OTHER_ID,
+    created_at: hoursAgo(40),
   },
 ];
 

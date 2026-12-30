@@ -158,6 +158,21 @@ export function swedishError(error: unknown, fallback: string): string {
   if (lower.includes("group owner cannot be removed")) {
     return "Gruppägaren kan inte tas bort.";
   }
+  if (lower.includes("group owner cannot leave")) {
+    return "Som ägare kan du inte lämna gruppen. Ta bort gruppen i stället.";
+  }
+  if (lower.includes("invite is invalid or expired")) {
+    return "Inbjudan är ogiltig eller har gått ut.";
+  }
+  if (lower.includes("rate limit exceeded for group invites")) {
+    return "Du har nått gränsen för att använda inbjudningar. Försök igen senare.";
+  }
+  if (lower.includes("invite expiry must be")) {
+    return "Välj 1, 7 eller 30 dagar.";
+  }
+  if (lower.includes("invite not found or not owned")) {
+    return "Du kan bara ändra inbjudningar för grupper som du äger.";
+  }
   if (lower.includes("user already in group")) {
     return "Användaren är redan medlem i gruppen.";
   }

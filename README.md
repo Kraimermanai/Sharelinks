@@ -149,6 +149,8 @@ Each group copy is a new link insert, so it counts toward the existing daily lin
 
 New RPCs: `create_group`, `delete_own_group`, `add_group_member`, `remove_group_member`, `list_group_members`, `list_group_links`.
 
+A member who is not the owner can leave with `leave_group`. The owner creates hashed invite links with `create_group_invite`, lists active invites with `list_group_invites`, and revokes them with `revoke_group_invite`. A signed-in user joins with `accept_group_invite`. Invalid, expired, and revoked tokens return the same empty result and no group details. Accept attempts are limited to 20 per user per rolling 24 hours. Apply `supabase/migrations/20270101120000_group_leave_and_invites.sql` before deploying the matching frontend. The new table and RPCs do not change existing signatures, so the app currently on main can keep using groups as before.
+
 ## Display names, tags, moderation, and personal lists
 
 After login, a missing display name blocks the rest of the app until `set_display_name` stores a trimmed 2–40 character name. The profile URL stays `/u/[username]`. Feeds, comments, and group members show the display name.

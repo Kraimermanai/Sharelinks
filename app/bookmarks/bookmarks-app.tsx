@@ -8,7 +8,7 @@ import { UsernameLink } from "../username-link";
 import { useSession } from "../use-session";
 import { swedishError } from "@/lib/errors";
 import { loadProfileNames, type ProfileName } from "@/lib/feed-data";
-import { formatRelativeTime } from "@/lib/format-date";
+import { RelativeTime } from "../relative-time";
 import type { ListedLink } from "@/lib/links";
 import { listOwnBookmarks, setLinkBookmark } from "@/lib/moderation";
 import { safeExternalUrl } from "@/lib/safe-url";
@@ -121,7 +121,7 @@ export function BookmarksApp() {
                   username={profile?.username ?? "okänd"}
                   displayName={profile?.display_name}
                 />{" "}
-                · <time dateTime={link.created_at}>{formatRelativeTime(link.created_at)}</time>
+                · <RelativeTime value={link.created_at} />
               </p>
               <p className="text-sm">
                 <Link

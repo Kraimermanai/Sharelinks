@@ -14,7 +14,7 @@ import {
   type AvatarId,
 } from "@/lib/avatars";
 import { swedishError } from "@/lib/errors";
-import { formatRelativeTime } from "@/lib/format-date";
+import { RelativeTime } from "../../relative-time";
 import {
   listProfileLinks,
   loadPublicProfile,
@@ -242,7 +242,7 @@ function ProfileLinkItem({ link }: { link: ProfileLink }) {
         }}
       />
       <p className="text-sm sl-muted">
-        {link.score} poäng · <time dateTime={link.created_at}>{formatRelativeTime(link.created_at)}</time>
+        {link.score} poäng · <RelativeTime value={link.created_at} />
       </p>
       <p className="text-sm">
         <Link
