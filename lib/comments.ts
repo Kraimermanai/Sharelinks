@@ -32,11 +32,18 @@ export async function loadLink(
   tags: string[];
   group_id: string | null;
   hidden_at: string | null;
+  preview_title: string | null;
+  preview_description: string | null;
+  preview_image_url: string | null;
+  preview_site_name: string | null;
+  preview_fetched_at: string | null;
 } | null> {
   const supabase = requireClient(client);
   const { data, error } = await supabase
     .from("links")
-    .select("id, owner, url, title, description, score, created_at, group_id, hidden_at")
+    .select(
+      "id, owner, url, title, description, score, created_at, group_id, hidden_at, preview_title, preview_description, preview_image_url, preview_site_name, preview_fetched_at",
+    )
     .eq("id", linkId)
     .maybeSingle();
   if (error) {
@@ -77,6 +84,11 @@ export async function loadLink(
     tags,
     group_id: data.group_id ?? null,
     hidden_at: data.hidden_at ?? null,
+    preview_title: data.preview_title ?? null,
+    preview_description: data.preview_description ?? null,
+    preview_image_url: data.preview_image_url ?? null,
+    preview_site_name: data.preview_site_name ?? null,
+    preview_fetched_at: data.preview_fetched_at ?? null,
   };
 }
 

@@ -44,7 +44,13 @@ export const MOCK_LINKS: ListedLink[] = [
     score: 12,
     created_at: hoursAgo(2),
     tags: ["design-ux", "artikel"],
-    total_count: 4,
+    total_count: 5,
+    preview_title: "Tillgänglighet på webben",
+    preview_description:
+      "Hur kontrast, tangentbord och skärmläsare gör sajter användbara för fler.",
+    preview_image_url: "https://example.com/preview.png",
+    preview_site_name: "Wikipedia",
+    preview_fetched_at: hoursAgo(2),
   },
   {
     id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2",
@@ -56,7 +62,7 @@ export const MOCK_LINKS: ListedLink[] = [
     score: 8,
     created_at: hoursAgo(6),
     tags: ["utveckling", "guide-tutorial", "verktyg"],
-    total_count: 4,
+    total_count: 5,
   },
   {
     id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3",
@@ -67,7 +73,7 @@ export const MOCK_LINKS: ListedLink[] = [
     score: 3,
     created_at: hoursAgo(26),
     tags: ["nyheter", "verktyg"],
-    total_count: 4,
+    total_count: 5,
   },
   {
     id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa4",
@@ -78,7 +84,23 @@ export const MOCK_LINKS: ListedLink[] = [
     score: 5,
     created_at: hoursAgo(50),
     tags: ["tech-it", "diskussion"],
-    total_count: 4,
+    total_count: 5,
+  },
+  {
+    id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa5",
+    owner: MOCK_OTHER_ID,
+    url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    title: "Exempelvideo om tillgänglighet",
+    description: "En kort film som bara spelas upp efter klick.",
+    score: 7,
+    created_at: hoursAgo(8),
+    tags: ["design-ux", "video"],
+    total_count: 5,
+    preview_title: "Exempelvideo om tillgänglighet",
+    preview_description: "En kort film som bara spelas upp efter klick.",
+    preview_image_url: "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+    preview_site_name: "YouTube",
+    preview_fetched_at: hoursAgo(8),
   },
 ];
 
@@ -93,6 +115,12 @@ export const MOCK_GROUP_LINKS: ListedLink[] = [
     created_at: hoursAgo(4),
     tags: ["produktivitet", "artikel"],
     total_count: 1,
+    group_id: MOCK_GROUP_ID,
+    preview_title: "Anteckningar från gruppmötet",
+    preview_description: "Sammanfattning som bara medlemmar ska se.",
+    preview_image_url: "https://example.com/group-preview.png",
+    preview_site_name: "Gruppen",
+    preview_fetched_at: hoursAgo(4),
   },
 ];
 

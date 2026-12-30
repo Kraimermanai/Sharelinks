@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Favicon } from "../../favicon";
+import { LinkPreviewBlock } from "../../link-preview";
 import { ProfileAvatar } from "../../profile-avatar";
 import { EmptyView, ErrorView, ProfileSkeleton } from "../../status-views";
 import { useSession } from "../../use-session";
@@ -227,6 +228,19 @@ function ProfileLinkItem({ link }: { link: ProfileLink }) {
           {link.description}
         </p>
       ) : null}
+      <LinkPreviewBlock
+        linkId={link.id}
+        url={link.url}
+        preview={{
+          id: link.id,
+          group_id: null,
+          preview_title: link.preview_title ?? null,
+          preview_description: link.preview_description ?? null,
+          preview_image_url: link.preview_image_url ?? null,
+          preview_site_name: link.preview_site_name ?? null,
+          preview_fetched_at: link.preview_fetched_at ?? null,
+        }}
+      />
       <p className="text-sm sl-muted">
         {link.score} poäng · <time dateTime={link.created_at}>{formatRelativeTime(link.created_at)}</time>
       </p>

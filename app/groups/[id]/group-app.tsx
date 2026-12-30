@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Favicon } from "../../favicon";
+import { LinkPreviewBlock } from "../../link-preview";
 import { EmptyView, ErrorView, FeedSkeleton } from "../../status-views";
 import { FormatPicker, TopicPicker } from "../../tag-picker";
 import { UsernameLink } from "../../username-link";
@@ -27,6 +28,12 @@ import {
 import type { ListedLink } from "@/lib/links";
 import { deleteOwnLink } from "@/lib/links";
 import { listOwnSeenIds, postLink } from "@/lib/moderation";
+import {
+  loadLinkPreviews,
+  mergeLinkPreviews,
+  postedLinkId,
+  requestLinkPreview,
+} from "@/lib/preview";
 import { tagLabel, visiblePredefinedTags } from "@/lib/tags";
 import { safeExternalUrl } from "@/lib/safe-url";
 import { getBrowserSupabaseClient } from "@/lib/supabase";
@@ -109,9 +116,13 @@ export function GroupApp({ groupId }: { groupId: string }) {
           listGroupMembers(groupId),
           listGroupLinks(groupId),
         ]);
-        const ids = feed.items.map((item) => item.id);
+        const previews = await loadLinkPreviews(
+          feed.items.map((item) => item.id),
+        ).catch(() => ({}));
+        const items = mergeLinkPreviews(feed.items, previews);
+        const ids = items.map((item) => item.id);
         const [names, votes, counts, seen] = await Promise.all([
-          loadProfileNames(feed.items.map((item) => item.owner)),
+          loadProfileNames(items.map((item) => item.owner)),
           userId ? loadOwnVotes(userId, ids) : Promise.resolve({}),
           loadCommentCounts(ids).catch(() => ({})),
           userId
@@ -123,7 +134,7 @@ export function GroupApp({ groupId }: { groupId: string }) {
         }
         setGroup(loaded);
         setMembers(memberRows);
-        setLinks(feed.items);
+        setLinks(items);
         setProfiles(names);
         setOwnVotes(votes);
         setCommentCounts(counts);
@@ -239,6 +250,7 @@ export function GroupApp({ groupId }: { groupId: string }) {
                 {links.map((link) => (
                   <GroupLinkCard
                     key={link.id}
+                    groupId={group.id}
                     link={link}
                     username={profiles[link.owner]?.username ?? "okänd"}
                     displayName={profiles[link.owner]?.display_name ?? ""}
@@ -411,7 +423,7 @@ function GroupPostForm({
     }
     setPending(true);
     try {
-      await postLink({
+      const posted = await postLink({
         url: result.values.url,
         title: result.values.title,
         description: result.values.description,
@@ -420,6 +432,12 @@ function GroupPostForm({
         isPublic: false,
         groupIds: [groupId],
       });
+      const postedId = postedLinkId(posted);
+      if (postedId) {
+        void requestLinkPreview(postedId)
+          .then(() => onPosted())
+          .catch(() => undefined);
+      }
       setUrl("");
       setTitle("");
       setDescription("");
@@ -494,6 +512,7 @@ function GroupPostForm({
 }
 
 function GroupLinkCard({
+  groupId,
   link,
   username,
   displayName,
@@ -509,6 +528,7 @@ function GroupLinkCard({
   onDeleted,
   onSeenChange,
 }: {
+  groupId: string;
   link: ListedLink;
   username: string;
   displayName: string;
@@ -575,6 +595,20 @@ function GroupLinkCard({
           {link.description}
         </p>
       ) : null}
+      <LinkPreviewBlock
+        linkId={link.id}
+        url={link.url}
+        groupId={groupId}
+        preview={{
+          id: link.id,
+          group_id: groupId,
+          preview_title: link.preview_title ?? null,
+          preview_description: link.preview_description ?? null,
+          preview_image_url: link.preview_image_url ?? null,
+          preview_site_name: link.preview_site_name ?? null,
+          preview_fetched_at: link.preview_fetched_at ?? null,
+        }}
+      />
       <p className="text-sm sl-muted">
         <UsernameLink username={username} displayName={displayName} /> ·{" "}
         <time dateTime={link.created_at}>{formatRelativeTime(link.created_at)}</time>

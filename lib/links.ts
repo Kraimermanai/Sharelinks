@@ -13,6 +13,12 @@ export type ListedLink = {
   created_at: string;
   tags: string[];
   total_count: number;
+  group_id?: string | null;
+  preview_title?: string | null;
+  preview_description?: string | null;
+  preview_image_url?: string | null;
+  preview_site_name?: string | null;
+  preview_fetched_at?: string | null;
 };
 
 export type ListLinksResult = {
