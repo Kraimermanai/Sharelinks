@@ -578,47 +578,95 @@ describe("seen, bookmarks, reports, and admin", () => {
     );
     assert.equal(visible.rowCount, 0);
     const adminView = await asUser(cara, (client) =>
-      client.query("select id from public.comments where id = $1", [
+      client.query("select id, hidden_at from public.comments where id = $1", [
         comment.rows[0].id,
       ]),
     );
-    assert.equal(adminView.rowCount, 0);
+    assert.equal(adminView.rowCount, 1);
+    assert.ok(adminView.rows[0].hidden_at);
+  });
+
+  test("undoing a seen mark puts the link back in the Osedda filter", async () => {
+    const posted = await postAs(alice, "Ångra sedd", {
+      url: "https://example.com/unsee",
+    });
+    await asUser(bob, (client) =>
+      client.query("select public.set_link_seen($1, true)", [posted.id]),
+    );
+    const hiddenFromUnseen = await asUser(bob, (client) =>
+      client.query(
+        "select id from public.list_links('latest', null, 'unsee', 20, 0, true)",
+      ),
+    );
+    assert.equal(
+      hiddenFromUnseen.rows.some((row) => row.id === posted.id),
+      false,
+    );
+
+    await asUser(bob, (client) =>
+      client.query("select public.set_link_seen($1, false)", [posted.id]),
+    );
+    const visibleAgain = await asUser(bob, (client) =>
+      client.query(
+        "select id from public.list_links('latest', null, 'unsee', 20, 0, true)",
+      ),
+    );
+    assert.equal(visibleAgain.rows.some((row) => row.id === posted.id), true);
+  });
+
+  test("a user cannot remove someone else's seen mark", async () => {
+    const posted = await postAs(alice, "Annans sedd", {
+      url: "https://example.com/seen-other",
+    });
+    await asUser(bob, (client) =>
+      client.query("select public.set_link_seen($1, true)", [posted.id]),
+    );
+    const removed = await asUser(alice, (client) =>
+      client.query(
+        "delete from public.link_seen where user_id = $1 and link_id = $2",
+        [bob, posted.id],
+      ),
+    );
+    assert.equal(removed.rowCount, 0);
+    await asUser(alice, (client) =>
+      client.query("select public.set_link_seen($1, false)", [posted.id]),
+    );
+    const stillSeen = await asUser(bob, (client) =>
+      client.query("select link_id from public.link_seen where link_id = $1", [
+        posted.id,
+      ]),
+    );
+    assert.equal(stillSeen.rowCount, 1);
   });
 });
 
-describe("admins do not get wider read access", () => {
+describe("admin read-all, moderation, and closed write paths", () => {
   before(seedUsers);
 
-  test("an admin who is not a member cannot read group content, but the queue still works", async () => {
+  test("an admin who is not a member can read group content, including hidden rows", async () => {
     const group = await asUser(alice, (client) =>
       client.query("select id, name from public.create_group($1)", [
-        "Adminhemlig",
+        "Adminläsning",
       ]),
     );
     const groupId = group.rows[0].id;
     await asUser(alice, (client) =>
       client.query("select public.add_group_member($1, $2)", [groupId, "bob"]),
     );
-    const posted = await postAs(alice, "Adminläcka", {
-      url: "https://example.com/admin-secret",
+    const posted = await postAs(alice, "Admingrupp", {
+      url: "https://example.com/admin-read",
       isPublic: false,
       groupIds: [groupId],
     });
     const comment = await asUser(bob, (client) =>
       client.query("select id from public.create_comment($1, $2)", [
         posted.id,
-        "bara medlemmar",
+        "syns för admin",
       ]),
     );
     await asUser(bob, (client) =>
       client.query("select public.set_own_vote($1::uuid, 1::smallint)", [
         posted.id,
-      ]),
-    );
-    await asUser(bob, (client) =>
-      client.query("select public.report_link($1, $2)", [
-        posted.id,
-        "granska",
       ]),
     );
     await admin.query(
@@ -629,102 +677,264 @@ describe("admins do not get wider read access", () => {
     const detail = await asUser(cara, (client) =>
       client.query("select id from public.links where id = $1", [posted.id]),
     );
-    assert.equal(detail.rowCount, 0);
-
-    const feed = await asUser(cara, (client) =>
-      client.query(
-        "select id from public.list_links('latest', null, 'admin-secret')",
-      ),
-    );
-    assert.equal(feed.rowCount, 0);
+    assert.equal(detail.rowCount, 1);
 
     const groupRow = await asUser(cara, (client) =>
       client.query("select id, name from public.groups where id = $1", [groupId]),
     );
-    assert.equal(groupRow.rowCount, 0);
+    assert.equal(groupRow.rows[0].name, "Adminläsning");
 
     const members = await asUser(cara, (client) =>
-      client.query("select user_id from public.group_members where group_id = $1", [
-        groupId,
-      ]),
+      client.query(
+        "select user_id from public.list_group_members($1)",
+        [groupId],
+      ),
     );
-    assert.equal(members.rowCount, 0);
+    assert.equal(members.rowCount, 2);
 
     const comments = await asUser(cara, (client) =>
       client.query("select id from public.comments where id = $1", [
         comment.rows[0].id,
       ]),
     );
-    assert.equal(comments.rowCount, 0);
+    assert.equal(comments.rowCount, 1);
 
     const votes = await asUser(cara, (client) =>
       client.query("select user_id from public.votes where link_id = $1", [
         posted.id,
       ]),
     );
-    assert.equal(votes.rowCount, 0);
+    assert.equal(votes.rowCount, 1);
 
-    await admin.query("select set_config('request.jwt.claim.sub', $1, false)", [
-      cara,
-    ]);
-    const readable = await admin.query("select public.can_read_link($1) as ok", [
-      posted.id,
-    ]);
-    assert.equal(readable.rows[0].ok, false);
-    await admin.query("select set_config('request.jwt.claim.sub', '', false)");
-
-    await expectFailureMatching(
-      asUser(cara, (client) =>
-        client.query("select public.set_link_bookmark($1, true)", [posted.id]),
-      ),
-      /link not found/,
+    const listed = await asUser(cara, (client) =>
+      client.query("select id from public.list_group_links($1)", [groupId]),
     );
-    const bookmarks = await asUser(cara, (client) =>
-      client.query("select id from public.list_own_bookmarks()"),
-    );
-    assert.equal(
-      bookmarks.rows.some((row) => row.id === posted.id),
-      false,
-    );
-
-    const seen = await asUser(cara, (client) =>
-      client.query("select link_id from public.link_seen"),
-    );
-    assert.equal(seen.rowCount, 0);
-
-    const queue = await asUser(cara, (client) =>
-      client.query(
-        `select kind, target_id, target_preview, reporter_username,
-                reporter_display_name, author_username, author_display_name
-           from public.list_open_reports()`,
-      ),
-    );
-    assert.equal(queue.rowCount, 1);
-    assert.equal(queue.rows[0].kind, "link");
-    assert.equal(queue.rows[0].target_id, posted.id);
-    assert.equal(queue.rows[0].target_preview, "Adminläcka");
-    assert.equal(queue.rows[0].reporter_display_name, "Bob B");
-    assert.equal(queue.rows[0].author_display_name, "Alice A");
-
-    const reportsTable = await asUser(cara, (client) =>
-      client.query("select id from public.reports where link_id = $1", [
-        posted.id,
-      ]),
-    );
-    assert.equal(reportsTable.rowCount, 0);
+    assert.equal(listed.rows.some((row) => row.id === posted.id), true);
 
     await asUser(cara, (client) =>
       client.query("select public.admin_hide_link($1)", [posted.id]),
     );
-    const hidden = await admin.query(
-      "select hidden_at is not null as hidden from public.links where id = $1",
+    const hiddenDetail = await asUser(cara, (client) =>
+      client.query("select id, hidden_at from public.links where id = $1", [
+        posted.id,
+      ]),
+    );
+    assert.equal(hiddenDetail.rowCount, 1);
+    assert.ok(hiddenDetail.rows[0].hidden_at);
+
+    const memberHidden = await asUser(bob, (client) =>
+      client.query("select id from public.links where id = $1", [posted.id]),
+    );
+    assert.equal(memberHidden.rowCount, 0);
+
+    await asUser(cara, (client) =>
+      client.query("select public.admin_hide_comment($1)", [comment.rows[0].id]),
+    );
+    const hiddenComment = await asUser(cara, (client) =>
+      client.query("select id from public.comments where id = $1", [
+        comment.rows[0].id,
+      ]),
+    );
+    assert.equal(hiddenComment.rowCount, 1);
+  });
+
+  test("regular non-members and anon still cannot see group data", async () => {
+    await admin.query("delete from public.admins");
+    const group = await asUser(alice, (client) =>
+      client.query("select id from public.create_group($1)", ["Fortfarande dold"]),
+    );
+    const groupId = group.rows[0].id;
+    const posted = await postAs(alice, "Kvar hemlig", {
+      url: "https://example.com/still-secret",
+      isPublic: false,
+      groupIds: [groupId],
+    });
+
+    const outsider = await asUser(cara, (client) =>
+      client.query("select id from public.links where id = $1", [posted.id]),
+    );
+    assert.equal(outsider.rowCount, 0);
+    const outsiderGroup = await asUser(cara, (client) =>
+      client.query("select id from public.groups where id = $1", [groupId]),
+    );
+    assert.equal(outsiderGroup.rowCount, 0);
+    await expectFailure(
+      asAnon((client) => client.query("select * from public.groups")),
+    );
+  });
+
+  test("an admin can hide or delete any unreported link or comment, a non-admin cannot", async () => {
+    const posted = await postAs(alice, "Oanmäld", {
+      url: "https://example.com/unreported",
+    });
+    const comment = await asUser(bob, (client) =>
+      client.query("select id from public.create_comment($1, $2)", [
+        posted.id,
+        "oanmäld kommentar",
+      ]),
+    );
+    await admin.query(
+      "insert into public.admins (user_id) values ($1) on conflict do nothing",
+      [cara],
+    );
+
+    await expectFailureMatching(
+      asUser(bob, (client) =>
+        client.query("select public.admin_hide_link($1)", [posted.id]),
+      ),
+      /admin required/,
+    );
+    await expectFailureMatching(
+      asUser(bob, (client) =>
+        client.query("select public.admin_delete_comment($1)", [
+          comment.rows[0].id,
+        ]),
+      ),
+      /admin required/,
+    );
+
+    await asUser(cara, (client) =>
+      client.query("select public.admin_hide_comment($1)", [comment.rows[0].id]),
+    );
+    await asUser(cara, (client) =>
+      client.query("select public.admin_delete_comment($1)", [
+        comment.rows[0].id,
+      ]),
+    );
+    const goneComment = await admin.query(
+      "select id from public.comments where id = $1",
+      [comment.rows[0].id],
+    );
+    assert.equal(goneComment.rowCount, 0);
+
+    await asUser(cara, (client) =>
+      client.query("select public.admin_delete_link($1)", [posted.id]),
+    );
+    const goneLink = await admin.query(
+      "select id from public.links where id = $1",
       [posted.id],
     );
-    assert.equal(hidden.rows[0].hidden, true);
+    assert.equal(goneLink.rowCount, 0);
+  });
 
-    const afterHide = await asUser(cara, (client) =>
-      client.query("select * from public.list_open_reports()"),
+  test("an admin cannot vote, comment, or post in a group they are not in", async () => {
+    const group = await asUser(alice, (client) =>
+      client.query("select id from public.create_group($1)", ["Skrivstopp"]),
     );
-    assert.equal(afterHide.rowCount, 0);
+    const groupId = group.rows[0].id;
+    const posted = await postAs(alice, "Ingen adminröst", {
+      url: "https://example.com/admin-write",
+      isPublic: false,
+      groupIds: [groupId],
+    });
+    await admin.query(
+      "insert into public.admins (user_id) values ($1) on conflict do nothing",
+      [cara],
+    );
+
+    await expectFailureMatching(
+      asUser(cara, (client) =>
+        client.query("select public.set_own_vote($1::uuid, 1::smallint)", [
+          posted.id,
+        ]),
+      ),
+      /link not found/,
+    );
+    await expectFailureMatching(
+      asUser(cara, (client) =>
+        client.query("select public.create_comment($1, $2)", [
+          posted.id,
+          "admin kommentar",
+        ]),
+      ),
+      /link not found/,
+    );
+    await expectFailureMatching(
+      asUser(cara, (client) =>
+        client.query(
+          "select public.post_link($1, $2, $3, $4, $5, false, $6)",
+          [
+            "https://example.com/admin-post",
+            "Adminpost",
+            "",
+            "ovrigt",
+            [],
+            [groupId],
+          ],
+        ),
+      ),
+      /group not found/,
+    );
+  });
+
+  test("legacy posting RPCs and direct tag writes are rejected", async () => {
+    await expectFailure(
+      asUser(alice, (client) =>
+        client.query("select public.create_link($1, $2)", [
+          "https://example.com/legacy",
+          "Legacy",
+        ]),
+      ),
+    );
+    await expectFailure(
+      asUser(alice, (client) =>
+        client.query(
+          "select public.create_group_link($1, $2, $3)",
+          [
+            "11111111-1111-1111-1111-111111111111",
+            "https://example.com/legacy-group",
+            "Legacy group",
+          ],
+        ),
+      ),
+    );
+    await expectFailure(
+      asUser(alice, (client) =>
+        client.query("select public.share_link_to_groups($1, $2)", [
+          "11111111-1111-1111-1111-111111111111",
+          ["11111111-1111-1111-1111-111111111111"],
+        ]),
+      ),
+    );
+    await expectFailure(
+      asUser(alice, (client) =>
+        client.query("insert into public.tags (name) values ('fri-text')"),
+      ),
+    );
+    const posted = await postAs(alice, "Ny väg", {
+      url: "https://example.com/new-path",
+      topic: "nyheter",
+      formats: ["artikel"],
+    });
+    const tags = await admin.query(
+      `select t.slug
+         from public.link_tags lt
+         join public.tags t on t.id = lt.tag_id
+        where lt.link_id = $1
+        order by t.slug`,
+      [posted.id],
+    );
+    assert.deepEqual(
+      tags.rows.map((row) => row.slug),
+      ["artikel", "nyheter"],
+    );
+    const tagId = await admin.query(
+      "select id from public.tags where slug = 'ovrigt'",
+    );
+    await expectFailure(
+      asUser(alice, (client) =>
+        client.query(
+          "insert into public.link_tags (link_id, tag_id) values ($1, $2)",
+          [posted.id, tagId.rows[0].id],
+        ),
+      ),
+    );
+    await expectFailure(
+      asUser(alice, (client) =>
+        client.query("delete from public.link_tags where link_id = $1", [
+          posted.id,
+        ]),
+      ),
+    );
   });
 });

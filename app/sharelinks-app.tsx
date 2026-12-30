@@ -38,10 +38,10 @@ import {
   type LinkSort,
   type ListedLink,
 } from "@/lib/links";
+import { SeenToggle } from "./seen-toggle";
 import {
   listOwnBookmarkIds,
   listOwnSeenIds,
-  markLinkSeen,
   postLink,
   setLinkBookmark,
 } from "@/lib/moderation";
@@ -432,8 +432,16 @@ export function ShareLinksApp() {
                   isOwner={userId === link.owner}
                   seen={seenIds.has(link.id)}
                   bookmarked={bookmarkIds.has(link.id)}
-                  onSeen={() =>
-                    setSeenIds((current) => new Set([...current, link.id]))
+                  onSeenChange={(value) =>
+                    setSeenIds((current) => {
+                      const next = new Set(current);
+                      if (value) {
+                        next.add(link.id);
+                      } else {
+                        next.delete(link.id);
+                      }
+                      return next;
+                    })
                   }
                   onBookmark={(value) =>
                     setBookmarkIds((current) => {
@@ -770,7 +778,7 @@ function LinkCard({
   onOwnVote,
   onDeleted,
   onTagClick,
-  onSeen,
+  onSeenChange,
   onBookmark,
 }: {
   link: ListedLink;
@@ -787,7 +795,7 @@ function LinkCard({
   onOwnVote: (value: VoteValue) => void;
   onDeleted: () => void;
   onTagClick: (tag: string) => void;
-  onSeen: () => void;
+  onSeenChange: (seen: boolean) => void;
   onBookmark: (value: boolean) => void;
 }) {
   const href = safeExternalUrl(link.url);
@@ -947,22 +955,14 @@ function LinkCard({
           </button>
           {signedIn ? (
             <>
-              <button
-                type="button"
-                disabled={seen}
-                onClick={() => {
-                  void markLinkSeen(link.id)
-                    .then(onSeen)
-                    .catch((error) =>
-                      setCardMessage(
-                        swedishError(error, "Kunde inte markera länken som sedd."),
-                      ),
-                    );
-                }}
-                className="rounded-md border border-zinc-300 px-3 py-2 text-sm disabled:opacity-60 dark:border-zinc-700"
-              >
-                {seen ? "Sedd" : "Markera som sedd"}
-              </button>
+              <SeenToggle
+                linkId={link.id}
+                seen={seen}
+                signedIn={signedIn}
+                onNeedSignIn={onNeedSignIn}
+                onChange={onSeenChange}
+                onError={setCardMessage}
+              />
               <button
                 type="button"
                 onClick={() => {

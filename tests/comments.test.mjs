@@ -84,8 +84,11 @@ async function seedUsers() {
 }
 
 async function createLinkAs(userId, url, title) {
-  const created = await asUser(userId, (client) =>
-    client.query("select id from public.create_link($1, $2)", [url, title]),
+  const created = await admin.query(
+    `insert into public.links (owner, url, title, description)
+     values ($1, $2, $3, '')
+     returning id`,
+    [userId, url, title],
   );
   return created.rows[0].id;
 }

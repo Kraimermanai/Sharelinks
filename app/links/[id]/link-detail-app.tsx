@@ -6,6 +6,7 @@ import { AuthPanel } from "../../auth-panel";
 import { SiteNav } from "../../site-nav";
 import { UsernameLink } from "../../username-link";
 import { useSession } from "../../use-session";
+import { SeenToggle } from "../../seen-toggle";
 import { VoteButtons } from "../../vote-buttons";
 import {
   createComment,
@@ -16,7 +17,16 @@ import {
 } from "@/lib/comments";
 import { swedishError } from "@/lib/errors";
 import { loadOwnVotes, loadProfileNames, type ProfileName } from "@/lib/feed-data";
-import { reportComment } from "@/lib/moderation";
+import {
+  adminDeleteComment,
+  adminDeleteLink,
+  adminHideComment,
+  adminHideLink,
+  canWriteLink,
+  currentUserIsAdmin,
+  listOwnSeenIds,
+  reportComment,
+} from "@/lib/moderation";
 import { reportLink } from "@/lib/links";
 import { tagLabel, visiblePredefinedTags } from "@/lib/tags";
 import { validateReportReason } from "@/lib/validation";
@@ -56,6 +66,10 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
   const [missing, setMissing] = useState(false);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [canWrite, setCanWrite] = useState(false);
+  const [seen, setSeen] = useState(false);
+  const [confirmDeleteLink, setConfirmDeleteLink] = useState(false);
 
   useEffect(() => {
     if (!getBrowserSupabaseClient()) {
@@ -80,7 +94,7 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
           setError(null);
           return;
         }
-        const [names, votes] = await Promise.all([
+        const [names, votes, admin, writable, seenIds] = await Promise.all([
           loadProfileNames([
             loaded.owner,
             ...rows.map((row) => row.user_id),
@@ -88,6 +102,13 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
           userId
             ? loadOwnVotes(userId, [loaded.id])
             : Promise.resolve({} as Record<string, VoteValue>),
+          userId ? currentUserIsAdmin().catch(() => false) : Promise.resolve(false),
+          userId
+            ? canWriteLink(loaded.id).catch(() => false)
+            : Promise.resolve(!loaded.group_id && !loaded.hidden_at),
+          userId
+            ? listOwnSeenIds([loaded.id]).catch(() => new Set<string>())
+            : Promise.resolve(new Set<string>()),
         ]);
         if (cancelled) {
           return;
@@ -96,6 +117,9 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
         setComments(rows);
         setProfiles(names);
         setOwnVote(votes[loaded.id] ?? 0);
+        setIsAdmin(admin);
+        setCanWrite(writable);
+        setSeen(seenIds.has(loaded.id));
         setMissing(false);
         setError(null);
       } catch (caught) {
@@ -185,20 +209,31 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
 
           {link && !loading ? (
             <article className="flex flex-col gap-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800 sm:flex-row">
-              <VoteButtons
-                linkId={link.id}
-                score={link.score}
-                ownVote={ownVote}
-                signedIn={signedIn}
-                onNeedSignIn={(text) => setActionMessage(promptSignIn(text))}
-                onScore={(score) =>
-                  setLink((current) =>
-                    current ? { ...current, score } : current,
-                  )
-                }
-                onOwnVote={setOwnVote}
-              />
+              {canWrite ? (
+                <VoteButtons
+                  linkId={link.id}
+                  score={link.score}
+                  ownVote={ownVote}
+                  signedIn={signedIn}
+                  onNeedSignIn={(text) => setActionMessage(promptSignIn(text))}
+                  onScore={(score) =>
+                    setLink((current) =>
+                      current ? { ...current, score } : current,
+                    )
+                  }
+                  onOwnVote={setOwnVote}
+                />
+              ) : (
+                <p className="text-sm text-zinc-600 dark:text-zinc-400">
+                  {link.score}
+                </p>
+              )}
               <div className="flex min-w-0 flex-1 flex-col gap-3">
+              {link.hidden_at ? (
+                <p className="w-fit rounded-md border border-amber-400 bg-amber-50 px-2 py-1 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
+                  Dold länk. Vanliga användare kan inte se den.
+                </p>
+              ) : null}
               {href ? (
                 <a
                   href={href}
@@ -248,6 +283,17 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
                   ))}
                 </div>
               ) : null}
+              {signedIn && canWrite ? (
+                <SeenToggle
+                  linkId={link.id}
+                  seen={seen}
+                  signedIn={signedIn}
+                  onNeedSignIn={(text) => setActionMessage(promptSignIn(text))}
+                  onChange={setSeen}
+                  onError={setActionMessage}
+                />
+              ) : null}
+              {canWrite ? (
               <button
                 type="button"
                 onClick={() => {
@@ -262,6 +308,65 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
               >
                 Rapportera länk
               </button>
+              ) : null}
+              {isAdmin ? (
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void adminHideLink(link.id)
+                        .then(() => reload())
+                        .catch((caught) =>
+                          setActionMessage(
+                            swedishError(caught, "Kunde inte dölja länken."),
+                          ),
+                        )
+                    }
+                    className="rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
+                  >
+                    Dölj länk
+                  </button>
+                  {confirmDeleteLink ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void adminDeleteLink(link.id)
+                            .then(() => {
+                              setLink(null);
+                              setComments([]);
+                              setMissing(true);
+                              setConfirmDeleteLink(false);
+                            })
+                            .catch((caught) =>
+                              setActionMessage(
+                                swedishError(caught, "Kunde inte ta bort länken."),
+                              ),
+                            )
+                        }
+                        className="rounded-md bg-zinc-900 px-3 py-2 text-sm text-white dark:bg-zinc-100 dark:text-zinc-900"
+                      >
+                        Bekräfta borttagning
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteLink(false)}
+                        className="rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
+                      >
+                        Avbryt
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteLink(true)}
+                      className="rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
+                    >
+                      Ta bort länk
+                    </button>
+                  )}
+                </div>
+              ) : null}
               {reportOpen ? (
                 <form
                   onSubmit={(event) => {
@@ -318,6 +423,7 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
                 </p>
               ) : null}
 
+              {canWrite ? (
               <CommentForm
                 signedIn={signedIn}
                 sessionReady={session.status !== "loading"}
@@ -336,6 +442,11 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
                 }}
                 linkId={linkId}
               />
+              ) : signedIn ? (
+                <p className="text-sm text-zinc-600 dark:text-zinc-400">
+                  Du kan läsa den här länken, men inte rösta eller kommentera.
+                </p>
+              ) : null}
 
               {comments.length === 0 ? (
                 <p className="text-sm text-zinc-600 dark:text-zinc-400">
@@ -351,6 +462,8 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
                       displayName={profiles[comment.user_id]?.display_name ?? ""}
                       signedIn={signedIn}
                       canDelete={userId === comment.user_id}
+                      isAdmin={isAdmin}
+                      onHidden={() => reload()}
                       onNeedSignIn={() =>
                         setActionMessage(
                           promptSignIn("Logga in för att rapportera en kommentar."),
@@ -473,7 +586,9 @@ function CommentItem({
   displayName,
   signedIn,
   canDelete,
+  isAdmin,
   onDeleted,
+  onHidden,
   onNeedSignIn,
 }: {
   comment: LinkComment;
@@ -481,10 +596,13 @@ function CommentItem({
   displayName: string;
   signedIn: boolean;
   canDelete: boolean;
+  isAdmin: boolean;
   onDeleted: () => void;
+  onHidden: () => void;
   onNeedSignIn: () => void;
 }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmAdminDelete, setConfirmAdminDelete] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
@@ -517,6 +635,11 @@ function CommentItem({
         <UsernameLink username={username} displayName={displayName} /> ·{" "}
         {formatDate(comment.created_at)}
       </p>
+      {comment.hidden_at ? (
+        <p className="w-fit rounded-md border border-amber-400 bg-amber-50 px-2 py-1 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
+          Dold kommentar. Vanliga användare kan inte se den.
+        </p>
+      ) : null}
       <p className="whitespace-pre-wrap break-words text-sm leading-6">
         {comment.body}
       </p>
@@ -609,6 +732,57 @@ function CommentItem({
             Ta bort
           </button>
         )
+      ) : null}
+      {isAdmin ? (
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              void adminHideComment(comment.id)
+                .then(onHidden)
+                .catch((caught) =>
+                  setError(swedishError(caught, "Kunde inte dölja kommentaren.")),
+                )
+            }
+            className="rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
+          >
+            Dölj kommentar
+          </button>
+          {confirmAdminDelete ? (
+            <>
+              <button
+                type="button"
+                onClick={() =>
+                  void adminDeleteComment(comment.id)
+                    .then(onDeleted)
+                    .catch((caught) =>
+                      setError(
+                        swedishError(caught, "Kunde inte ta bort kommentaren."),
+                      ),
+                    )
+                }
+                className="rounded-md bg-zinc-900 px-3 py-2 text-sm text-white dark:bg-zinc-100 dark:text-zinc-900"
+              >
+                Bekräfta borttagning
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmAdminDelete(false)}
+                className="rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
+              >
+                Avbryt
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmAdminDelete(true)}
+              className="rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
+            >
+              Ta bort som admin
+            </button>
+          )}
+        </div>
       ) : null}
       {error ? (
         <p className="text-sm text-red-700 dark:text-red-400">{error}</p>

@@ -72,6 +72,38 @@ async function seedUsers() {
     "insert into auth.users (id, email) values ($1, 'alice@example.com'), ($2, 'bob@example.com')",
     [alice, bob],
   );
+  await admin.query(
+    "update public.profiles set display_name = 'Test User' where id in ($1, $2)",
+    [alice, bob],
+  );
+  await admin.query(`
+    insert into public.tags (name, kind, slug, label)
+    values
+      ('ovrigt', 'topic', 'ovrigt', 'Övrigt'),
+      ('nyheter', 'topic', 'nyheter', 'Nyheter'),
+      ('artikel', 'format', 'artikel', 'Artikel')
+    on conflict (name) do update
+      set kind = excluded.kind,
+          slug = excluded.slug,
+          label = excluded.label
+  `);
+}
+
+async function insertPublicLink(userId, url, title, description = "", topic = null) {
+  const created = await admin.query(
+    `insert into public.links (owner, url, title, description)
+     values ($1, $2, $3, $4)
+     returning id`,
+    [userId, url, title, description],
+  );
+  if (topic) {
+    await admin.query(
+      `insert into public.link_tags (link_id, tag_id)
+       select $1, id from public.tags where slug = $2`,
+      [created.rows[0].id, topic],
+    );
+  }
+  return created.rows[0].id;
 }
 
 async function backdate(linkId, interval) {
@@ -140,8 +172,8 @@ describe("URL normalization", () => {
 
     const created = await asUser(alice, (client) =>
       client.query(
-        "select url from public.create_link($1, $2, $3, $4)",
-        ["https://Räksmörgås.Example.COM/mat", "Swedish food", "", ["mat"]],
+        "select url from public.post_link($1, $2, $3, $4, $5, true, '{}')",
+        ["https://Räksmörgås.Example.COM/mat", "Swedish food", "", "ovrigt", []],
       ),
     );
     assert.equal(created.rows[0].url, "https://xn--rksmrgs-5wao1o.example.com/mat");
@@ -168,27 +200,28 @@ describe("URL normalization", () => {
     );
     await expectFailure(
       asUser(alice, (client) =>
-        client.query("select public.create_link($1, $2)", [
-          "ftp://example.com/file",
-          "Nope",
-        ]),
+        client.query(
+          "select public.post_link($1, $2, $3, $4, $5, true, '{}')",
+          ["ftp://example.com/file", "Nope", "", "ovrigt", []],
+        ),
       ),
     );
   });
 });
 
-describe("create_link and delete_own_link", () => {
+describe("post_link and delete_own_link", () => {
   before(seedUsers);
 
-  test("creates a link with tags for the signed-in user", async () => {
+  test("creates a link with a topic for the signed-in user", async () => {
     const created = await asUser(alice, (client) =>
       client.query(
-        "select id, owner, title, url from public.create_link($1, $2, $3, $4)",
+        "select id, owner, title, url from public.post_link($1, $2, $3, $4, $5, true, '{}')",
         [
           "https://example.com/story",
           "  Example story  ",
           "A description",
-          ["News", "åland", "news"],
+          "nyheter",
+          ["artikel"],
         ],
       ),
     );
@@ -206,33 +239,27 @@ describe("create_link and delete_own_link", () => {
     );
     assert.deepEqual(
       tags.rows.map((row) => row.name).sort(),
-      ["news", "åland"].sort(),
+      ["artikel", "nyheter"].sort(),
     );
   });
 
-  test("does not leave a half-created link when a tag is invalid", async () => {
+  test("does not leave a half-created link when a topic is invalid", async () => {
     const beforeCount = await admin.query(
       "select count(*)::int as n from public.links",
     );
     await expectFailure(
       asUser(alice, (client) =>
-        client.query("select public.create_link($1, $2, $3, $4)", [
-          "https://example.com/half",
-          "Half created",
-          "",
-          ["ok-tag", "not a valid tag"],
-        ]),
+        client.query(
+          "select public.post_link($1, $2, $3, $4, $5, true, '{}')",
+          ["https://example.com/half", "Half created", "", "sverige", []],
+        ),
       ),
     );
     const afterCount = await admin.query(
       "select count(*)::int as n from public.links where url = $1",
       ["https://example.com/half"],
     );
-    const leftoverTags = await admin.query(
-      "select count(*)::int as n from public.tags where name = 'ok-tag'",
-    );
     assert.equal(afterCount.rows[0].n, 0);
-    assert.equal(leftoverTags.rows[0].n, 0);
     const total = await admin.query("select count(*)::int as n from public.links");
     assert.equal(total.rows[0].n, beforeCount.rows[0].n);
   });
@@ -240,69 +267,60 @@ describe("create_link and delete_own_link", () => {
   test("anonymous users cannot create or delete links", async () => {
     await expectFailure(
       asAnon((client) =>
-        client.query("select public.create_link($1, $2)", [
-          "https://example.com/anon",
-          "Anon",
-        ]),
+        client.query(
+          "select public.post_link($1, $2, $3, $4, $5, true, '{}')",
+          ["https://example.com/anon", "Anon", "", "ovrigt", []],
+        ),
       ),
     );
-    const created = await asUser(alice, (client) =>
-      client.query("select id from public.create_link($1, $2)", [
-        "https://example.com/anon-delete",
-        "Anon delete",
-      ]),
+    const createdId = await insertPublicLink(
+      alice,
+      "https://example.com/anon-delete",
+      "Anon delete",
     );
     await expectFailure(
       asAnon((client) =>
-        client.query("select public.delete_own_link($1::uuid)", [
-          created.rows[0].id,
-        ]),
+        client.query("select public.delete_own_link($1::uuid)", [createdId]),
       ),
     );
     const leftover = await admin.query(
       "select count(*)::int as n from public.links where id = $1",
-      [created.rows[0].id],
+      [createdId],
     );
     assert.equal(leftover.rows[0].n, 1);
   });
 
   test("owner can delete their own link", async () => {
-    const created = await asUser(alice, (client) =>
-      client.query("select id from public.create_link($1, $2)", [
-        "https://example.com/mine",
-        "Mine",
-      ]),
+    const createdId = await insertPublicLink(
+      alice,
+      "https://example.com/mine",
+      "Mine",
     );
     const deleted = await asUser(alice, (client) =>
-      client.query("select public.delete_own_link($1::uuid) as ok", [
-        created.rows[0].id,
-      ]),
+      client.query("select public.delete_own_link($1::uuid) as ok", [createdId]),
     );
     assert.equal(deleted.rows[0].ok, true);
     const leftover = await admin.query(
       "select count(*)::int as n from public.links where id = $1",
-      [created.rows[0].id],
+      [createdId],
     );
     assert.equal(leftover.rows[0].n, 0);
   });
 
   test("a user cannot delete someone else's link", async () => {
-    const created = await asUser(alice, (client) =>
-      client.query("select id from public.create_link($1, $2)", [
-        "https://example.com/alice",
-        "Alice link",
-      ]),
+    const createdId = await insertPublicLink(
+      alice,
+      "https://example.com/alice",
+      "Alice link",
     );
     await expectFailure(
       asUser(bob, (client) =>
-        client.query("select public.delete_own_link($1::uuid)", [
-          created.rows[0].id,
-        ]),
+        client.query("select public.delete_own_link($1::uuid)", [createdId]),
       ),
     );
     const leftover = await admin.query(
       "select count(*)::int as n from public.links where id = $1",
-      [created.rows[0].id],
+      [createdId],
     );
     assert.equal(leftover.rows[0].n, 1);
   });
@@ -315,39 +333,33 @@ describe("list_links sorting, pagination, tag filter, and search", () => {
 
   before(async () => {
     await seedUsers();
-    const older = await asUser(alice, (client) =>
-      client.query("select id from public.create_link($1, $2, $3, $4)", [
-        "https://example.com/older",
-        "Older pasta",
-        "A tomato recipe",
-        ["food"],
-      ]),
+    olderId = await insertPublicLink(
+      alice,
+      "https://example.com/older",
+      "Older pasta",
+      "A tomato recipe",
+      "ovrigt",
     );
-    olderId = older.rows[0].id;
     await backdate(olderId, "2 days");
     await setScore(olderId, 4);
 
-    const tagged = await asUser(alice, (client) =>
-      client.query("select id from public.create_link($1, $2, $3, $4)", [
-        "https://example.com/tagged",
-        "Tagged news",
-        "Contains 100% facts",
-        ["news"],
-      ]),
+    taggedId = await insertPublicLink(
+      alice,
+      "https://example.com/tagged",
+      "Tagged news",
+      "Contains 100% facts",
+      "nyheter",
     );
-    taggedId = tagged.rows[0].id;
     await backdate(taggedId, "1 day");
     await setScore(taggedId, 1);
 
-    const newer = await asUser(bob, (client) =>
-      client.query("select id from public.create_link($1, $2, $3, $4)", [
-        "https://example.com/newer",
-        "Newer item",
-        "Fresh",
-        ["news"],
-      ]),
+    newerId = await insertPublicLink(
+      bob,
+      "https://example.com/newer",
+      "Newer item",
+      "Fresh",
+      "nyheter",
     );
-    newerId = newer.rows[0].id;
     await setScore(newerId, 2);
   });
 
@@ -383,7 +395,7 @@ describe("list_links sorting, pagination, tag filter, and search", () => {
   test("filters by tag and search together with sorting", async () => {
     const { rows } = await asAnon((client) =>
       client.query(
-        "select id, title from public.list_links('latest', 'news', 'example.com')",
+        "select id, title from public.list_links('latest', 'nyheter', 'example.com')",
       ),
     );
     assert.deepEqual(
@@ -469,41 +481,33 @@ describe("trending sort", () => {
   before(async () => {
     await seedUsers();
 
-    const a = await asUser(alice, (client) =>
-      client.query("select id from public.create_link($1, $2)", [
-        "https://example.com/fresh-zero",
-        "Fresh zero",
-      ]),
+    freshZero = await insertPublicLink(
+      alice,
+      "https://example.com/fresh-zero",
+      "Fresh zero",
     );
-    freshZero = a.rows[0].id;
 
-    const b = await asUser(alice, (client) =>
-      client.query("select id from public.create_link($1, $2)", [
-        "https://example.com/old-negative",
-        "Old negative",
-      ]),
+    oldNegative = await insertPublicLink(
+      alice,
+      "https://example.com/old-negative",
+      "Old negative",
     );
-    oldNegative = b.rows[0].id;
     await setScore(oldNegative, -5);
     await backdate(oldNegative, "10 days");
 
-    const c = await asUser(alice, (client) =>
-      client.query("select id from public.create_link($1, $2)", [
-        "https://example.com/old-positive",
-        "Old positive",
-      ]),
+    oldPositive = await insertPublicLink(
+      alice,
+      "https://example.com/old-positive",
+      "Old positive",
     );
-    oldPositive = c.rows[0].id;
     await setScore(oldPositive, 3);
     await backdate(oldPositive, "10 days");
 
-    const d = await asUser(alice, (client) =>
-      client.query("select id from public.create_link($1, $2)", [
-        "https://example.com/fresh-positive",
-        "Fresh positive",
-      ]),
+    freshPositive = await insertPublicLink(
+      alice,
+      "https://example.com/fresh-positive",
+      "Fresh positive",
     );
-    freshPositive = d.rows[0].id;
     await setScore(freshPositive, 3);
   });
 
@@ -543,13 +547,11 @@ describe("report_link", () => {
 
   before(async () => {
     await seedUsers();
-    const created = await asUser(alice, (client) =>
-      client.query("select id from public.create_link($1, $2)", [
-        "https://example.com/report-me",
-        "Report me",
-      ]),
+    linkId = await insertPublicLink(
+      alice,
+      "https://example.com/report-me",
+      "Report me",
     );
-    linkId = created.rows[0].id;
   });
 
   test("signed-in user can report a link with a reason", async () => {

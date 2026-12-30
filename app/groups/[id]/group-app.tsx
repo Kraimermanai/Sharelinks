@@ -7,6 +7,7 @@ import { AuthPanel } from "../../auth-panel";
 import { SiteNav } from "../../site-nav";
 import { UsernameLink } from "../../username-link";
 import { useSession } from "../../use-session";
+import { SeenToggle } from "../../seen-toggle";
 import { VoteButtons } from "../../vote-buttons";
 import { commentCountLabel, loadCommentCounts } from "@/lib/comments";
 import { swedishError } from "@/lib/errors";
@@ -24,7 +25,7 @@ import {
 } from "@/lib/groups";
 import type { ListedLink } from "@/lib/links";
 import { deleteOwnLink } from "@/lib/links";
-import { postLink } from "@/lib/moderation";
+import { listOwnSeenIds, postLink } from "@/lib/moderation";
 import { FORMAT_TAGS, TOPIC_TAGS, tagLabel, visiblePredefinedTags } from "@/lib/tags";
 import { displayHost, safeExternalUrl } from "@/lib/safe-url";
 import { getBrowserSupabaseClient } from "@/lib/supabase";
@@ -60,6 +61,7 @@ export function GroupApp({ groupId }: { groupId: string }) {
   const [commentCounts, setCommentCounts] = useState<Record<string, number>>(
     {},
   );
+  const [seenIds, setSeenIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(() =>
     Boolean(getBrowserSupabaseClient()),
   );
@@ -69,6 +71,9 @@ export function GroupApp({ groupId }: { groupId: string }) {
   const [reloadKey, setReloadKey] = useState(0);
 
   const isOwner = Boolean(group && userId && group.owner === userId);
+  const isMember = Boolean(
+    userId && members.some((member) => member.user_id === userId),
+  );
 
   useEffect(() => {
     if (!getBrowserSupabaseClient()) {
@@ -102,15 +107,14 @@ export function GroupApp({ groupId }: { groupId: string }) {
           listGroupMembers(groupId),
           listGroupLinks(groupId),
         ]);
-        const [names, votes, counts] = await Promise.all([
+        const ids = feed.items.map((item) => item.id);
+        const [names, votes, counts, seen] = await Promise.all([
           loadProfileNames(feed.items.map((item) => item.owner)),
+          userId ? loadOwnVotes(userId, ids) : Promise.resolve({}),
+          loadCommentCounts(ids).catch(() => ({})),
           userId
-            ? loadOwnVotes(
-                userId,
-                feed.items.map((item) => item.id),
-              )
-            : Promise.resolve({}),
-          loadCommentCounts(feed.items.map((item) => item.id)).catch(() => ({})),
+            ? listOwnSeenIds(ids).catch(() => new Set<string>())
+            : Promise.resolve(new Set<string>()),
         ]);
         if (cancelled) {
           return;
@@ -121,6 +125,7 @@ export function GroupApp({ groupId }: { groupId: string }) {
         setProfiles(names);
         setOwnVotes(votes);
         setCommentCounts(counts);
+        setSeenIds(seen);
         setMissing(false);
         setError(null);
       } catch (caught) {
@@ -225,7 +230,13 @@ export function GroupApp({ groupId }: { groupId: string }) {
             </section>
           )}
 
-          <GroupPostForm groupId={group.id} onPosted={() => reload()} />
+          {isMember ? (
+            <GroupPostForm groupId={group.id} onPosted={() => reload()} />
+          ) : (
+            <p className="text-sm text-zinc-600 dark:text-zinc-400">
+              Du kan läsa gruppen som administratör, men inte publicera här.
+            </p>
+          )}
 
           <section className="flex flex-col gap-4">
             <h2 className="text-lg font-medium">Gruppflöde</h2>
@@ -249,7 +260,20 @@ export function GroupApp({ groupId }: { groupId: string }) {
                     commentCount={commentCounts[link.id] ?? 0}
                     ownVote={ownVotes[link.id] ?? 0}
                     signedIn={signedIn}
+                    canWrite={isMember}
                     isOwner={userId === link.owner}
+                    seen={seenIds.has(link.id)}
+                    onSeenChange={(value) =>
+                      setSeenIds((current) => {
+                        const next = new Set(current);
+                        if (value) {
+                          next.add(link.id);
+                        } else {
+                          next.delete(link.id);
+                        }
+                        return next;
+                      })
+                    }
                     onNeedSignIn={(text) => setActionMessage(promptSignIn(text))}
                     onScore={(score) =>
                       setLinks((current) =>
@@ -527,11 +551,14 @@ function GroupLinkCard({
   commentCount,
   ownVote,
   signedIn,
+  canWrite,
   isOwner,
+  seen,
   onNeedSignIn,
   onScore,
   onOwnVote,
   onDeleted,
+  onSeenChange,
 }: {
   link: ListedLink;
   username: string;
@@ -539,11 +566,14 @@ function GroupLinkCard({
   commentCount: number;
   ownVote: VoteValue;
   signedIn: boolean;
+  canWrite: boolean;
   isOwner: boolean;
+  seen: boolean;
   onNeedSignIn: (message: string) => void;
   onScore: (score: number) => void;
   onOwnVote: (value: VoteValue) => void;
   onDeleted: () => void;
+  onSeenChange: (seen: boolean) => void;
 }) {
   const href = safeExternalUrl(link.url);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -564,15 +594,19 @@ function GroupLinkCard({
 
   return (
     <li className="flex flex-col gap-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800 sm:flex-row">
-      <VoteButtons
-        linkId={link.id}
-        score={link.score}
-        ownVote={ownVote}
-        signedIn={signedIn}
-        onNeedSignIn={onNeedSignIn}
-        onScore={onScore}
-        onOwnVote={onOwnVote}
-      />
+      {canWrite ? (
+        <VoteButtons
+          linkId={link.id}
+          score={link.score}
+          ownVote={ownVote}
+          signedIn={signedIn}
+          onNeedSignIn={onNeedSignIn}
+          onScore={onScore}
+          onOwnVote={onOwnVote}
+        />
+      ) : (
+        <p className="text-sm text-zinc-600 dark:text-zinc-400">{link.score}</p>
+      )}
       <div className="flex min-w-0 flex-1 flex-col gap-2">
       {href ? (
         <a
@@ -617,6 +651,16 @@ function GroupLinkCard({
             </span>
           ))}
         </div>
+      ) : null}
+      {signedIn && canWrite ? (
+        <SeenToggle
+          linkId={link.id}
+          seen={seen}
+          signedIn={signedIn}
+          onNeedSignIn={onNeedSignIn}
+          onChange={onSeenChange}
+          onError={setMessage}
+        />
       ) : null}
       {isOwner ? (
         confirmDelete ? (

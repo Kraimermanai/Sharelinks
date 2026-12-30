@@ -341,21 +341,15 @@ describe("profile link listing data", () => {
   before(seedUsers);
 
   test("a profile owner only has their own public links", async () => {
-    await asUser(alice, (client) =>
-      client.query("select public.create_link($1, $2, $3, $4)", [
-        "https://example.com/alice",
-        "Alice link",
-        "",
-        ["profil"],
-      ]),
+    await admin.query(
+      `insert into public.links (owner, url, title, description)
+       values ($1, 'https://example.com/alice', 'Alice link', '')`,
+      [alice],
     );
-    await asUser(bob, (client) =>
-      client.query("select public.create_link($1, $2, $3, $4)", [
-        "https://example.com/bob",
-        "Bob link",
-        "",
-        [],
-      ]),
+    await admin.query(
+      `insert into public.links (owner, url, title, description)
+       values ($1, 'https://example.com/bob', 'Bob link', '')`,
+      [bob],
     );
 
     const listed = await asAnon((client) =>
