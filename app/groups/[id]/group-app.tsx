@@ -13,15 +13,20 @@ import { SeenToggle } from "../../seen-toggle";
 import { VoteButtons } from "../../vote-buttons";
 import { commentCountLabel, loadCommentCounts } from "@/lib/comments";
 import { swedishError } from "@/lib/errors";
-import { formatRelativeTime } from "@/lib/format-date";
+import { RelativeTime } from "../../relative-time";
 import { loadOwnVotes, loadProfileNames, type ProfileName } from "@/lib/feed-data";
 import {
   addGroupMember,
+  createGroupInvite,
   deleteOwnGroup,
+  leaveGroup,
+  listGroupInvites,
   listGroupLinks,
   listGroupMembers,
   loadGroup,
   removeGroupMember,
+  revokeGroupInvite,
+  type GroupInvite,
   type GroupMember,
   type ShareGroup,
 } from "@/lib/groups";
@@ -204,12 +209,15 @@ export function GroupApp({ groupId }: { groupId: string }) {
       {group && !loading ? (
         <>
           {isOwner ? (
-            <MemberAdmin
-              groupId={group.id}
-              members={members}
-              ownerId={group.owner}
-              onChanged={() => reload()}
-            />
+            <>
+              <MemberAdmin
+                groupId={group.id}
+                members={members}
+                ownerId={group.owner}
+                onChanged={() => reload()}
+              />
+              <InviteAdmin groupId={group.id} />
+            </>
           ) : (
             <section className="flex flex-col gap-2">
               <h2 className="text-lg font-medium">Medlemmar</h2>
@@ -290,7 +298,14 @@ export function GroupApp({ groupId }: { groupId: string }) {
           </section>
 
           {isOwner ? (
-            <DeleteGroupButton groupId={group.id} />
+            <>
+              <p className="text-sm sl-muted">
+                Som ägare kan du inte lämna gruppen. Ta bort gruppen i stället.
+              </p>
+              <DeleteGroupButton groupId={group.id} />
+            </>
+          ) : isMember ? (
+            <LeaveGroupButton groupId={group.id} />
           ) : null}
         </>
       ) : null}
@@ -611,7 +626,7 @@ function GroupLinkCard({
       />
       <p className="text-sm sl-muted">
         <UsernameLink username={username} displayName={displayName} /> ·{" "}
-        <time dateTime={link.created_at}>{formatRelativeTime(link.created_at)}</time>
+        <RelativeTime value={link.created_at} />
       </p>
       <p className="text-sm">
         <Link
@@ -678,6 +693,216 @@ function GroupLinkCard({
       ) : null}
       </div>
     </li>
+  );
+}
+
+function InviteAdmin({ groupId }: { groupId: string }) {
+  const [invites, setInvites] = useState<GroupInvite[]>([]);
+  const [days, setDays] = useState<1 | 7 | 30>(7);
+  const [createdUrl, setCreatedUrl] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [dialogOpen, setDialogOpen] = useState(false);
+
+  async function refresh() {
+    const rows = await listGroupInvites(groupId);
+    setInvites(rows);
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    async function run() {
+      try {
+        const rows = await listGroupInvites(groupId);
+        if (!cancelled) {
+          setInvites(rows);
+        }
+      } catch (caught) {
+        if (!cancelled) {
+          setError(swedishError(caught, "Kunde inte hämta inbjudningarna."));
+        }
+      }
+    }
+    void run();
+    return () => {
+      cancelled = true;
+    };
+  }, [groupId]);
+
+  async function onCreate() {
+    setPending(true);
+    setError(null);
+    setCopied(false);
+    try {
+      const created = await createGroupInvite(groupId, days);
+      const url = `${window.location.origin}/invite/${created.token}`;
+      setCreatedUrl(url);
+      setDialogOpen(true);
+      await refresh();
+    } catch (caught) {
+      setError(swedishError(caught, "Kunde inte skapa inbjudningslänken."));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function onCopy() {
+    if (!createdUrl) {
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(createdUrl);
+      setCopied(true);
+    } catch {
+      setError("Kunde inte kopiera länken. Markera texten och kopiera själv.");
+    }
+  }
+
+  async function onRevoke(inviteId: string) {
+    setError(null);
+    try {
+      await revokeGroupInvite(inviteId);
+      await refresh();
+    } catch (caught) {
+      setError(swedishError(caught, "Kunde inte återkalla inbjudan."));
+    }
+  }
+
+  return (
+    <section className="flex flex-col gap-3 sl-card p-4">
+      <h2 className="text-lg font-medium">Inbjudningslänkar</h2>
+      <p className="text-sm sl-muted">
+        Länken visas bara när den skapas. Spara den då, den går inte att visa igen.
+      </p>
+      <label className="flex flex-col gap-1 text-sm">
+        Giltig i
+        <select
+          className="sl-select"
+          value={days}
+          onChange={(event) =>
+            setDays(Number(event.target.value) as 1 | 7 | 30)
+          }
+        >
+          <option value={1}>1 dag</option>
+          <option value={7}>7 dagar</option>
+          <option value={30}>30 dagar</option>
+        </select>
+      </label>
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() => void onCreate()}
+        className="sl-btn-primary w-fit"
+      >
+        {pending ? "Skapar…" : "Skapa inbjudningslänk"}
+      </button>
+      {dialogOpen && createdUrl ? (
+        <div
+          role="dialog"
+          aria-labelledby="invite-dialog-title"
+          className="flex flex-col gap-3 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--bg-muted)] p-3"
+        >
+          <h3 id="invite-dialog-title" className="font-medium">
+            Ny inbjudningslänk
+          </h3>
+          <p className="break-all text-sm">{createdUrl}</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="sl-btn" onClick={() => void onCopy()}>
+              {copied ? "Kopierad" : "Kopiera länk"}
+            </button>
+            <button
+              type="button"
+              className="sl-btn"
+              onClick={() => {
+                setDialogOpen(false);
+                setCreatedUrl(null);
+              }}
+            >
+              Stäng
+            </button>
+          </div>
+        </div>
+      ) : null}
+      {invites.length === 0 ? (
+        <p className="text-sm sl-muted">Inga aktiva inbjudningar.</p>
+      ) : (
+        <ul className="flex flex-col gap-2 text-sm">
+          {invites.map((invite) => (
+            <li
+              key={invite.id}
+              className="flex flex-wrap items-center justify-between gap-2"
+            >
+              <span>
+                Skapad {new Date(invite.created_at).toLocaleString("sv-SE")} · går
+                ut {new Date(invite.expires_at).toLocaleString("sv-SE")}
+              </span>
+              <button
+                type="button"
+                className="sl-btn"
+                onClick={() => void onRevoke(invite.id)}
+              >
+                Återkalla
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {error ? <p className="text-sm sl-error">{error}</p> : null}
+    </section>
+  );
+}
+
+function LeaveGroupButton({ groupId }: { groupId: string }) {
+  const router = useRouter();
+  const [confirm, setConfirm] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function onLeave() {
+    setPending(true);
+    try {
+      await leaveGroup(groupId);
+      router.push("/groups");
+    } catch (caught) {
+      setError(swedishError(caught, "Kunde inte lämna gruppen."));
+      setPending(false);
+      setConfirm(false);
+    }
+  }
+
+  return (
+    <section className="flex flex-col gap-2">
+      {confirm ? (
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => void onLeave()}
+            className="sl-btn-danger"
+          >
+            {pending ? "Lämnar…" : "Bekräfta att du lämnar gruppen"}
+          </button>
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => setConfirm(false)}
+            className="sl-btn"
+          >
+            Avbryt
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setConfirm(true)}
+          className="sl-btn w-fit"
+        >
+          Lämna grupp
+        </button>
+      )}
+      {error ? <p className="text-sm sl-error">{error}</p> : null}
+    </section>
   );
 }
 

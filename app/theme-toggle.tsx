@@ -3,9 +3,10 @@
 import { useLayoutEffect, useSyncExternalStore } from "react";
 import {
   DEFAULT_THEME,
-  THEME_STORAGE_KEY,
+  readStoredTheme,
   resolveTheme,
   themeToggleLabel,
+  writeStoredTheme,
   type ThemeName,
 } from "@/lib/theme";
 
@@ -28,7 +29,7 @@ function getServerThemeSnapshot(): ThemeName {
 
 export function ThemeSync() {
   useLayoutEffect(() => {
-    const stored = resolveTheme(localStorage.getItem(THEME_STORAGE_KEY));
+    const stored = readStoredTheme();
     document.documentElement.setAttribute("data-theme", stored);
   }, []);
   return null;
@@ -43,7 +44,7 @@ export function ThemeToggle() {
 
   function toggle() {
     const next: ThemeName = theme === "dark" ? "light" : "dark";
-    localStorage.setItem(THEME_STORAGE_KEY, next);
+    writeStoredTheme(next);
     document.documentElement.setAttribute("data-theme", next);
     window.dispatchEvent(new Event("sharelinks-theme"));
   }

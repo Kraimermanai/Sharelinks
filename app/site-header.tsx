@@ -22,6 +22,7 @@ export function SiteHeader() {
   const [authOpen, setAuthOpen] = useState(false);
   const [searchInput, setSearchInput] = useState("");
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -95,7 +96,12 @@ export function SiteHeader() {
     if (!supabase) {
       return;
     }
-    await supabase.auth.signOut();
+    setSignOutError(null);
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      setSignOutError("Kunde inte logga ut. Försök igen.");
+      return;
+    }
     setProfileOpen(false);
     setMenuOpen(false);
   }
@@ -235,6 +241,7 @@ export function SiteHeader() {
           </button>
         </form>
         {searchError ? <p className="sl-error">{searchError}</p> : null}
+        {signOutError ? <p className="sl-error">{signOutError}</p> : null}
 
         {menuOpen ? (
           <nav

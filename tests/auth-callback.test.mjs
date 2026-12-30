@@ -4,6 +4,8 @@ import {
   authCallbackCode,
   authCallbackErrorMessage,
   googleSignInErrorMessage,
+  magicLinkErrorMessage,
+  safeAuthNextPath,
 } from "../lib/auth-callback.ts";
 
 describe("auth callback errors", () => {
@@ -105,5 +107,46 @@ describe("Google sign-in errors", () => {
       googleSignInErrorMessage({ message: "Unsupported provider: provider is not enabled" }),
       "Kunde inte logga in med Google. Försök igen.",
     );
+  });
+});
+
+describe("magic-link errors", () => {
+  test("maps network failures to Swedish", () => {
+    assert.equal(
+      magicLinkErrorMessage(new TypeError("Failed to fetch")),
+      "Kunde inte nå servern. Kontrollera nätverket och försök igen.",
+    );
+    assert.equal(
+      magicLinkErrorMessage({ message: "NetworkError when attempting to fetch resource." }),
+      "Kunde inte nå servern. Kontrollera nätverket och försök igen.",
+    );
+  });
+
+  test("maps rate limits to Swedish and never returns the raw English text", () => {
+    assert.equal(
+      magicLinkErrorMessage({
+        message: "Email rate limit exceeded",
+        status: 429,
+      }),
+      "För många inloggningsförsök. Vänta en stund och försök igen.",
+    );
+    assert.equal(
+      magicLinkErrorMessage({ message: "over_email_send_rate_limit" }),
+      "För många inloggningsförsök. Vänta en stund och försök igen.",
+    );
+    assert.equal(
+      magicLinkErrorMessage({ message: "Unable to send email" }),
+      "Kunde inte skicka inloggningslänken. Försök igen.",
+    );
+  });
+});
+
+describe("auth return path", () => {
+  test("allows only invite paths after login", () => {
+    assert.equal(safeAuthNextPath("/invite/abc_DEF-123"), "/invite/abc_DEF-123");
+    assert.equal(safeAuthNextPath("/"), null);
+    assert.equal(safeAuthNextPath("https://evil.example/invite/x"), null);
+    assert.equal(safeAuthNextPath("/invite/../groups"), null);
+    assert.equal(safeAuthNextPath("/invite/foo/bar"), null);
   });
 });

@@ -5,6 +5,7 @@ import {
   MOCK_GROUP_ID,
   MOCK_GROUP_LINKS,
   MOCK_GROUPS,
+  MOCK_INVITE_TOKEN,
   MOCK_LINKS,
   MOCK_MEMBERS,
   MOCK_PROFILE_NAMES,
@@ -146,6 +147,14 @@ function tableRows(table: string): Row[] {
   if (table === "groups") {
     return MOCK_GROUPS.map((group) => ({ ...group }));
   }
+  if (table === "group_members") {
+    return MOCK_GROUPS.flatMap((group) =>
+      MOCK_MEMBERS.map((member) => ({
+        group_id: group.id,
+        user_id: member.user_id,
+      })),
+    );
+  }
   if (table === "link_tags") {
     return [...MOCK_LINKS, ...MOCK_GROUP_LINKS].flatMap((link) =>
       link.tags.map((tag) => ({ link_id: link.id, tag_id: tag, name: tag })),
@@ -227,9 +236,11 @@ async function rpc(name: string, args: Record<string, unknown> = {}) {
     };
   }
   if (name === "list_group_links") {
+    const groupId = String(args.p_group_id ?? "");
+    const items = groupId === MOCK_GROUP_ID ? MOCK_GROUP_LINKS : [];
     return {
       data: listedPage(
-        MOCK_GROUP_LINKS,
+        items,
         Number(args.p_limit ?? 20),
         Number(args.p_offset ?? 0),
       ),
@@ -285,6 +296,41 @@ async function rpc(name: string, args: Record<string, unknown> = {}) {
   }
   if (name === "list_group_members") {
     return { data: MOCK_MEMBERS, error: null };
+  }
+  if (name === "list_group_invites") {
+    return {
+      data: [
+        {
+          id: "dddddddd-dddd-4ddd-8ddd-ddddddddddd1",
+          created_at: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+          expires_at: new Date(Date.now() + 6 * 24 * 60 * 60 * 1000).toISOString(),
+        },
+      ],
+      error: null,
+    };
+  }
+  if (name === "create_group_invite") {
+    return {
+      data: [
+        {
+          id: "dddddddd-dddd-4ddd-8ddd-ddddddddddd2",
+          token: MOCK_INVITE_TOKEN,
+          created_at: new Date().toISOString(),
+          expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+        },
+      ],
+      error: null,
+    };
+  }
+  if (name === "revoke_group_invite" || name === "leave_group") {
+    return { data: true, error: null };
+  }
+  if (name === "accept_group_invite") {
+    const token = String(args.p_token ?? "");
+    if (token === MOCK_INVITE_TOKEN) {
+      return { data: MOCK_GROUP_ID, error: null };
+    }
+    return { data: null, error: null };
   }
   if (name === "list_open_reports") {
     return { data: [], error: null };

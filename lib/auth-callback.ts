@@ -85,6 +85,96 @@ export function authCallbackCode(search: string): string | null {
   return paramsFrom(search, "?").get("code");
 }
 
+const AUTH_NEXT_STORAGE_KEY = "sharelinks-auth-next";
+
+export function safeAuthNextPath(value: string | null | undefined): string | null {
+  if (!value) {
+    return null;
+  }
+  if (!value.startsWith("/invite/")) {
+    return null;
+  }
+  if (value.includes("://") || value.includes("\\") || value.includes("..")) {
+    return null;
+  }
+  const token = value.slice("/invite/".length);
+  if (!token || token.includes("/") || token.includes("?") || token.includes("#")) {
+    return null;
+  }
+  return `/invite/${token}`;
+}
+
+export function rememberAuthNextPath(path: string): void {
+  const safe = safeAuthNextPath(path);
+  if (!safe) {
+    return;
+  }
+  try {
+    sessionStorage.setItem(AUTH_NEXT_STORAGE_KEY, safe);
+  } catch {
+    // Ignore blocked storage; the invite page still asks the user to log in.
+  }
+}
+
+export function consumeAuthNextPath(): string {
+  try {
+    const stored = sessionStorage.getItem(AUTH_NEXT_STORAGE_KEY);
+    sessionStorage.removeItem(AUTH_NEXT_STORAGE_KEY);
+    return safeAuthNextPath(stored) ?? "/";
+  } catch {
+    return "/";
+  }
+}
+
+function errorText(error: unknown): string {
+  if (!error) {
+    return "";
+  }
+  if (typeof error === "string") {
+    return error;
+  }
+  if (error instanceof Error) {
+    return error.message;
+  }
+  if (typeof error === "object" && "message" in error) {
+    const message = (error as { message?: unknown }).message;
+    return typeof message === "string" ? message : "";
+  }
+  return "";
+}
+
+function errorStatus(error: unknown): number | null {
+  if (error && typeof error === "object" && "status" in error) {
+    const status = (error as { status?: unknown }).status;
+    return typeof status === "number" ? status : null;
+  }
+  return null;
+}
+
+export function magicLinkErrorMessage(error: unknown): string {
+  const message = errorText(error).toLowerCase();
+  const status = errorStatus(error);
+  if (
+    status === 429 ||
+    message.includes("rate limit") ||
+    message.includes("too many") ||
+    message.includes("over_email_send_rate_limit") ||
+    message.includes("over_request_rate_limit")
+  ) {
+    return "För många inloggningsförsök. Vänta en stund och försök igen.";
+  }
+  if (
+    message.includes("failed to fetch") ||
+    message.includes("network") ||
+    message.includes("offline") ||
+    message.includes("fetch") ||
+    message.includes("load failed")
+  ) {
+    return "Kunde inte nå servern. Kontrollera nätverket och försök igen.";
+  }
+  return "Kunde inte skicka inloggningslänken. Försök igen.";
+}
+
 export function googleSignInErrorMessage(error: unknown): string {
   const message =
     typeof error === "string"

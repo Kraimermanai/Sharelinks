@@ -1,7 +1,11 @@
 "use client";
 
-import { FormEvent, useState } from "react";
-import { googleSignInErrorMessage } from "@/lib/auth-callback";
+import { FormEvent, useEffect, useState } from "react";
+import {
+  googleSignInErrorMessage,
+  magicLinkErrorMessage,
+  rememberAuthNextPath,
+} from "@/lib/auth-callback";
 import { getBrowserSupabaseClient } from "@/lib/supabase";
 import { UsernameLink } from "./username-link";
 import type { SessionState } from "./use-session";
@@ -10,6 +14,20 @@ export function AuthPanel({ session }: { session: SessionState }) {
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+
+  useEffect(() => {
+    function resetPending() {
+      setPending(false);
+    }
+    resetPending();
+    function onPageShow(event: PageTransitionEvent) {
+      if (event.persisted) {
+        resetPending();
+      }
+    }
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -21,17 +39,23 @@ export function AuthPanel({ session }: { session: SessionState }) {
 
     setPending(true);
     setMessage(null);
+    rememberAuthNextPath(window.location.pathname);
     const redirectTo = `${window.location.origin}/auth/callback`;
-    const { error } = await supabase.auth.signInWithOtp({
-      email: email.trim(),
-      options: { emailRedirectTo: redirectTo },
-    });
-    setPending(false);
-    if (error) {
-      setMessage(error.message);
-      return;
+    try {
+      const { error } = await supabase.auth.signInWithOtp({
+        email: email.trim(),
+        options: { emailRedirectTo: redirectTo },
+      });
+      setPending(false);
+      if (error) {
+        setMessage(magicLinkErrorMessage(error));
+        return;
+      }
+      setMessage("Kolla din e-post efter inloggningslänken.");
+    } catch (caught) {
+      setPending(false);
+      setMessage(magicLinkErrorMessage(caught));
     }
-    setMessage("Kolla din e-post efter inloggningslänken.");
   }
 
   async function onGoogleSignIn() {
@@ -43,14 +67,20 @@ export function AuthPanel({ session }: { session: SessionState }) {
 
     setPending(true);
     setMessage(null);
+    rememberAuthNextPath(window.location.pathname);
     const redirectTo = `${window.location.origin}/auth/callback`;
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: { redirectTo },
-    });
-    if (error) {
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo },
+      });
+      if (error) {
+        setPending(false);
+        setMessage(googleSignInErrorMessage(error));
+      }
+    } catch (caught) {
       setPending(false);
-      setMessage(googleSignInErrorMessage(error));
+      setMessage(googleSignInErrorMessage(caught));
     }
   }
 

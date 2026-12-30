@@ -31,7 +31,7 @@ import {
 import { reportLink } from "@/lib/links";
 import { tagLabel, visiblePredefinedTags } from "@/lib/tags";
 import { validateReportReason } from "@/lib/validation";
-import { formatRelativeTime } from "@/lib/format-date";
+import { RelativeTime } from "../../relative-time";
 import { safeExternalUrl } from "@/lib/safe-url";
 import { showCommentReport } from "@/lib/ui-copy";
 import { getBrowserSupabaseClient } from "@/lib/supabase";
@@ -255,7 +255,7 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
                   username={profiles[link.owner]?.username ?? "okänd"}
                   displayName={profiles[link.owner]?.display_name}
                 /> ·{" "}
-                <time dateTime={link.created_at}>{formatRelativeTime(link.created_at)}</time>
+                <RelativeTime value={link.created_at} />
               </p>
               {link.group_id ? (
                 <p className="text-sm">
@@ -632,7 +632,7 @@ function CommentItem({
     <li className="flex flex-col gap-2 sl-card p-4">
       <p className="text-sm sl-muted">
         <UsernameLink username={username} displayName={displayName} /> ·{" "}
-        <time dateTime={comment.created_at}>{formatRelativeTime(comment.created_at)}</time>
+        <RelativeTime value={comment.created_at} />
       </p>
       {comment.hidden_at ? (
         <p className="w-fit rounded-[var(--radius-md)] border border-[var(--warning)] bg-[var(--warning-bg)] px-2 py-1 text-sm text-[var(--warning)]">
