@@ -24,6 +24,7 @@ import {
   applyVoteToScore,
   nextVoteValue,
   scoreAfterVoteSave,
+  voteClickUpdate,
 } from "../lib/vote.ts";
 
 function listed(id, total, score = 0) {
@@ -181,6 +182,13 @@ describe("voting helpers", () => {
   test("keeps the optimistic score when a saved vote cannot be refreshed", () => {
     assert.equal(scoreAfterVoteSave(1, 4), 4);
     assert.equal(scoreAfterVoteSave(1, null), 1);
+  });
+
+  test("updates the visible score when a vote button is clicked", () => {
+    assert.deepEqual(voteClickUpdate(0, 0, 1), { ownVote: 1, score: 1 });
+    assert.deepEqual(voteClickUpdate(1, 1, 1), { ownVote: 0, score: 0 });
+    assert.deepEqual(voteClickUpdate(1, 1, -1), { ownVote: -1, score: -1 });
+    assert.deepEqual(voteClickUpdate(-1, -1, -1), { ownVote: 0, score: 0 });
   });
 });
 

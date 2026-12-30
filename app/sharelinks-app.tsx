@@ -13,6 +13,7 @@ import { AuthPanel } from "./auth-panel";
 import { SiteNav } from "./site-nav";
 import { UsernameLink } from "./username-link";
 import { useSession } from "./use-session";
+import { VoteButtons } from "./vote-buttons";
 import { commentCountLabel, loadCommentCounts } from "@/lib/comments";
 import { swedishError } from "@/lib/errors";
 import { formatDate } from "@/lib/format-date";
@@ -25,7 +26,6 @@ import {
   type FeedPageState,
 } from "@/lib/feed";
 import {
-  loadLinkScore,
   loadOwnVotes,
   loadTagNames,
   loadUsernames,
@@ -41,7 +41,6 @@ import {
   deleteOwnLink,
   listLinks,
   reportLink,
-  setOwnVote,
   type LinkSort,
   type ListedLink,
 } from "@/lib/links";
@@ -54,13 +53,7 @@ import {
   validateSearch,
   type FieldErrors,
 } from "@/lib/validation";
-import {
-  applyVoteToScore,
-  asVoteValue,
-  nextVoteValue,
-  scoreAfterVoteSave,
-  type VoteValue,
-} from "@/lib/vote";
+import { type VoteValue } from "@/lib/vote";
 
 const SORTS: { value: LinkSort; label: string }[] = [
   { value: "latest", label: "Senaste" },
@@ -732,8 +725,6 @@ function LinkCard({
   onTagClick: (tag: string) => void;
 }) {
   const href = safeExternalUrl(link.url);
-  const [votePending, setVotePending] = useState(false);
-  const voteLock = useRef(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deletePending, setDeletePending] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
@@ -741,51 +732,6 @@ function LinkCard({
   const [reportError, setReportError] = useState<string | null>(null);
   const [reportPending, setReportPending] = useState(false);
   const [cardMessage, setCardMessage] = useState<string | null>(null);
-
-  async function onVote(clicked: 1 | -1) {
-    if (!signedIn) {
-      onNeedSignIn("Logga in för att rösta.");
-      return;
-    }
-    if (voteLock.current) {
-      return;
-    }
-    voteLock.current = true;
-    setVotePending(true);
-    setCardMessage(null);
-
-    const previousVote = asVoteValue(ownVote);
-    const next = nextVoteValue(previousVote, clicked);
-    const previousScore = link.score;
-    onOwnVote(next);
-    onScore(applyVoteToScore(previousScore, previousVote, next));
-
-    try {
-      await setOwnVote(link.id, next);
-    } catch (error) {
-      onOwnVote(previousVote);
-      onScore(previousScore);
-      setCardMessage(swedishError(error, "Rösten kunde inte sparas."));
-      voteLock.current = false;
-      setVotePending(false);
-      return;
-    }
-
-    try {
-      const freshScore = await loadLinkScore(link.id);
-      onScore(
-        scoreAfterVoteSave(
-          applyVoteToScore(previousScore, previousVote, next),
-          freshScore,
-        ),
-      );
-    } catch {
-      // The vote is already saved. Keep the optimistic score if refresh fails.
-    } finally {
-      voteLock.current = false;
-      setVotePending(false);
-    }
-  }
 
   async function onDelete() {
     if (!signedIn || !isOwner) {
@@ -830,44 +776,15 @@ function LinkCard({
 
   return (
     <li className="flex flex-col gap-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800 sm:flex-row">
-      <div className="flex items-center gap-2 sm:w-20 sm:flex-col sm:items-center">
-        <button
-          type="button"
-          aria-pressed={ownVote === 1}
-          aria-label="Rösta upp"
-          disabled={votePending}
-          onClick={() => void onVote(1)}
-          className={`min-h-10 rounded-md border px-3 py-2 text-sm disabled:opacity-60 ${
-            ownVote === 1
-              ? "border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900"
-              : "border-zinc-300 dark:border-zinc-700"
-          }`}
-        >
-          Upp
-        </button>
-        <span className="min-w-8 text-center text-sm font-medium" aria-live="polite">
-          {link.score}
-        </span>
-        <button
-          type="button"
-          aria-pressed={ownVote === -1}
-          aria-label="Rösta ned"
-          disabled={votePending}
-          onClick={() => void onVote(-1)}
-          className={`min-h-10 rounded-md border px-3 py-2 text-sm disabled:opacity-60 ${
-            ownVote === -1
-              ? "border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900"
-              : "border-zinc-300 dark:border-zinc-700"
-          }`}
-        >
-          Ned
-        </button>
-        {ownVote !== 0 ? (
-          <span className="text-xs text-zinc-600 dark:text-zinc-400">
-            {ownVote === 1 ? "Din röst: upp" : "Din röst: ned"}
-          </span>
-        ) : null}
-      </div>
+      <VoteButtons
+        linkId={link.id}
+        score={link.score}
+        ownVote={ownVote}
+        signedIn={signedIn}
+        onNeedSignIn={onNeedSignIn}
+        onScore={onScore}
+        onOwnVote={onOwnVote}
+      />
 
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         {href ? (

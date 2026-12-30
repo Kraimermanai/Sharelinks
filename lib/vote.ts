@@ -25,3 +25,16 @@ export function scoreAfterVoteSave(
 ): number {
   return refreshedScore ?? optimisticScore;
 }
+
+export function voteClickUpdate(
+  score: number,
+  ownVote: VoteValue,
+  clicked: 1 | -1,
+): { ownVote: VoteValue; score: number } {
+  const previous = asVoteValue(ownVote);
+  const next = nextVoteValue(previous, clicked);
+  return {
+    ownVote: next,
+    score: applyVoteToScore(score, previous, next),
+  };
+}
