@@ -138,6 +138,35 @@ export async function markLinkSeen(
   }
 }
 
+export async function setLinkSeen(
+  linkId: string,
+  seen: boolean,
+  client?: SupabaseClient | null,
+) {
+  const supabase = requireClient(client);
+  const { error } = await supabase.rpc("set_link_seen", {
+    p_link_id: linkId,
+    p_seen: seen,
+  });
+  if (error) {
+    throw error;
+  }
+}
+
+export async function canWriteLink(
+  linkId: string,
+  client?: SupabaseClient | null,
+): Promise<boolean> {
+  const supabase = requireClient(client);
+  const { data, error } = await supabase.rpc("can_write_link", {
+    p_link_id: linkId,
+  });
+  if (error) {
+    throw error;
+  }
+  return Boolean(data);
+}
+
 export async function setLinkBookmark(
   linkId: string,
   bookmarked: boolean,

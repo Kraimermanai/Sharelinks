@@ -30,28 +30,6 @@ function requireClient(client?: SupabaseClient | null): SupabaseClient {
   return resolved;
 }
 
-export async function createLink(
-  input: {
-    url: string;
-    title: string;
-    description?: string;
-    tags?: string[];
-  },
-  client?: SupabaseClient | null,
-) {
-  const supabase = requireClient(client);
-  const { data, error } = await supabase.rpc("create_link", {
-    p_url: input.url,
-    p_title: input.title,
-    p_description: input.description ?? "",
-    p_tags: input.tags ?? [],
-  });
-  if (error) {
-    throw error;
-  }
-  return data;
-}
-
 export async function deleteOwnLink(
   linkId: string,
   client?: SupabaseClient | null,

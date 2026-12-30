@@ -80,16 +80,26 @@ async function seedUsers() {
     "insert into auth.users (id, email) values ($1, 'alice@example.com'), ($2, 'bob@example.com')",
     [alice, bob],
   );
+  await admin.query(
+    "update public.profiles set display_name = 'Test User' where id in ($1, $2)",
+    [alice, bob],
+  );
+  await admin.query(`
+    insert into public.tags (name, kind, slug, label)
+    values ('ovrigt', 'topic', 'ovrigt', 'Övrigt')
+    on conflict (name) do update
+      set kind = excluded.kind,
+          slug = excluded.slug,
+          label = excluded.label
+  `);
 }
 
-async function createLinkAs(userId, url, title, tags = []) {
+async function createLinkAs(userId, url, title) {
   return asUser(userId, (client) =>
-    client.query("select id from public.create_link($1, $2, $3, $4)", [
-      url,
-      title,
-      "",
-      tags,
-    ]),
+    client.query(
+      "select id from public.post_link($1, $2, $3, 'ovrigt', '{}', true, '{}')",
+      [url, title, ""],
+    ),
   );
 }
 
@@ -204,10 +214,10 @@ describe("rate limits", () => {
         await client.query("select set_config('request.jwt.claim.sub', $1, true)", [
           alice,
         ]);
-        await client.query("select public.create_link($1, $2)", [
-          `https://example.com/race-final-${n}`,
-          `Race final ${n}`,
-        ]);
+        await client.query(
+          "select public.post_link($1, $2, $3, 'ovrigt', '{}', true, '{}')",
+          [`https://example.com/race-final-${n}`, `Race final ${n}`, ""],
+        );
         await client.query("commit");
       };
       const results = await Promise.allSettled([attempt(a, 1), attempt(b, 2)]);
@@ -230,49 +240,19 @@ describe("rate limits", () => {
     assert.equal(await eventCount(alice, "link"), max);
   });
 
-  test("new tags count toward the tag cap, reused tags do not", async () => {
+  test("signed-in users cannot create free-text tags", async () => {
     await seedUsers();
-    const max = (await admin.query("select public.rate_limit_max('tag') as n"))
-      .rows[0].n;
-    await admin.query("insert into public.tags (name) values ('shared')");
-
-    await asUser(alice, (client) =>
-      client.query("insert into public.tags (name) values ('shared')"),
-    ).catch(() => {
-      // Unique violation is expected when the tag already exists.
-    });
-    assert.equal(await eventCount(alice, "tag"), 0);
-
-    await createLinkAs(alice, "https://example.com/reuse-tag", "Reuse", [
-      "shared",
-    ]);
-    assert.equal(await eventCount(alice, "tag"), 0);
-
-    for (let i = 0; i < max; i += 1) {
-      await asUser(alice, (client) =>
-        client.query("insert into public.tags (name) values ($1)", [
-          `tag${i}`,
-        ]),
-      );
-    }
-    assert.equal(await eventCount(alice, "tag"), max);
-    await expectFailureMatching(
+    await expectFailure(
+      asUser(alice, (client) =>
+        client.query("insert into public.tags (name) values ('shared')"),
+      ),
+    );
+    await expectFailure(
       asUser(alice, (client) =>
         client.query("insert into public.tags (name) values ('overflow')"),
       ),
-      /rate limit exceeded for tags/,
     );
-    await expectFailureMatching(
-      createLinkAs(alice, "https://example.com/new-tag-over", "New tag", [
-        "brand-new",
-      ]),
-      /rate limit exceeded for tags/,
-    );
-    const leftover = await admin.query(
-      "select count(*)::int as n from public.links where url = $1",
-      ["https://example.com/new-tag-over"],
-    );
-    assert.equal(leftover.rows[0].n, 0);
+    assert.equal(await eventCount(alice, "tag"), 0);
   });
 
   test("reports are capped and deleting a reported link does not restore quota", async () => {

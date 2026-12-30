@@ -95,18 +95,45 @@ async function seedUsers() {
   await admin.query("update public.profiles set username = 'cara' where id = $1", [
     cara,
   ]);
+  await reseedPosting();
 }
 
 async function createPublicLink(userId, title) {
-  const created = await asUser(userId, (client) =>
-    client.query("select id from public.create_link($1, $2, $3, $4)", [
-      `https://example.com/${encodeURIComponent(title)}`,
-      title,
-      "beskrivning",
-      ["grupp"],
-    ]),
+  const created = await admin.query(
+    `insert into public.links (owner, url, title, description)
+     values ($1, $2, $3, 'beskrivning')
+     returning id`,
+    [userId, `https://example.com/${encodeURIComponent(title)}`, title],
   );
   return created.rows[0].id;
+}
+
+async function createGroupCopy(userId, groupId, url, title, description = "") {
+  const created = await admin.query(
+    `insert into public.links (owner, url, title, description, group_id)
+     values ($1, $2, $3, $4, $5)
+     returning id, group_id, title`,
+    [userId, url, title, description, groupId],
+  );
+  return created.rows[0];
+}
+
+async function reseedPosting() {
+  await admin.query(
+    `update public.profiles
+        set display_name = username
+      where display_name is null or btrim(display_name) = ''`,
+  );
+  await admin.query(`
+    insert into public.tags (name, kind, slug, label)
+    values
+      ('ovrigt', 'topic', 'ovrigt', 'Övrigt'),
+      ('nyheter', 'topic', 'nyheter', 'Nyheter')
+    on conflict (name) do update
+      set kind = excluded.kind,
+          slug = excluded.slug,
+          label = excluded.label
+  `);
 }
 
 async function createGroupAs(userId, name) {
@@ -235,46 +262,61 @@ describe("separate group copies", () => {
   before(seedUsers);
 
   test("sharing creates a separate copy per group and keeps the public link public", async () => {
-    const publicId = await createPublicLink(alice, "Delad källa");
     const first = await createGroupAs(alice, "Grupp A");
     const second = await createGroupAs(alice, "Grupp B");
     await asUser(alice, (client) =>
       client.query("select public.add_group_member($1, $2)", [first, "bob"]),
     );
 
-    const copies = await asUser(alice, (client) =>
+    const posted = await asUser(alice, (client) =>
       client.query(
-        "select id, group_id, title from public.share_link_to_groups($1, $2)",
-        [publicId, [first, second]],
+        "select id, group_id from public.post_link($1, $2, $3, $4, $5, $6, $7)",
+        [
+          "https://example.com/Delad%20k%C3%A4lla",
+          "Delad källa",
+          "beskrivning",
+          "ovrigt",
+          [],
+          true,
+          [first, second],
+        ],
       ),
     );
+    const copies = await admin.query(
+      `select id, group_id, title
+         from public.links
+        where owner = $1 and group_id is not null
+        order by group_id`,
+      [alice],
+    );
     assert.equal(copies.rowCount, 2);
-    assert.notEqual(copies.rows[0].id, publicId);
+    assert.notEqual(copies.rows[0].id, posted.rows[0].id);
     assert.notEqual(copies.rows[0].id, copies.rows[1].id);
     assert.equal(copies.rows[0].title, "Delad källa");
 
     const publicRow = await admin.query(
       "select group_id, title from public.links where id = $1",
-      [publicId],
+      [posted.rows[0].id],
     );
     assert.equal(publicRow.rows[0].group_id, null);
     assert.equal(publicRow.rows[0].title, "Delad källa");
 
+    const firstCopy = copies.rows.find((row) => row.group_id === first);
     await asUser(bob, (client) =>
       client.query("select public.set_own_vote($1::uuid, 1::smallint)", [
-        copies.rows[0].id,
+        firstCopy.id,
       ]),
     );
     await asUser(bob, (client) =>
       client.query("select public.create_comment($1, $2)", [
-        copies.rows[0].id,
+        firstCopy.id,
         "bara i grupp A",
       ]),
     );
 
     const publicScore = await admin.query(
       "select score from public.links where id = $1",
-      [publicId],
+      [posted.rows[0].id],
     );
     assert.equal(publicScore.rows[0].score, 0);
 
@@ -303,23 +345,24 @@ describe("non-members cannot read group data", () => {
   before(async () => {
     await seedUsers();
     publicId = await createPublicLink(alice, "Publik länk");
+    await admin.query("insert into public.tags (name) values ('grupp')");
+    await admin.query(
+      `insert into public.link_tags (link_id, tag_id)
+       select $1, id from public.tags where name = 'grupp'`,
+      [publicId],
+    );
     groupId = await createGroupAs(alice, "Stängd");
     await asUser(alice, (client) =>
       client.query("select public.add_group_member($1, $2)", [groupId, "bob"]),
     );
-    const copy = await asUser(alice, (client) =>
-      client.query(
-        "select id from public.create_group_link($1, $2, $3, $4, $5)",
-        [
-          groupId,
-          "https://example.com/secret",
-          "Hemlig länk",
-          "syns inte",
-          ["grupp"],
-        ],
-      ),
+    const copy = await createGroupCopy(
+      alice,
+      groupId,
+      "https://example.com/secret",
+      "Hemlig länk",
+      "syns inte",
     );
-    copyId = copy.rows[0].id;
+    copyId = copy.id;
     await asUser(bob, (client) =>
       client.query("select public.set_own_vote($1::uuid, 1::smallint)", [
         copyId,
@@ -539,19 +582,13 @@ describe("group link voting", () => {
     await asUser(alice, (client) =>
       client.query("select public.add_group_member($1, $2)", [groupId, "bob"]),
     );
-    const copy = await asUser(alice, (client) =>
-      client.query(
-        "select id from public.create_group_link($1, $2, $3, $4, $5)",
-        [
-          groupId,
-          "https://example.com/group-vote",
-          "Grupplänk",
-          "",
-          [],
-        ],
-      ),
+    const copy = await createGroupCopy(
+      alice,
+      groupId,
+      "https://example.com/group-vote",
+      "Grupplänk",
     );
-    copyId = copy.rows[0].id;
+    copyId = copy.id;
   });
 
   test("a member can vote and the group copy score updates", async () => {
@@ -629,13 +666,14 @@ describe("group writes still follow existing rate limits", () => {
     for (let i = 0; i < 10; i += 1) {
       await asUser(alice, (client) =>
         client.query(
-          "select public.create_group_link($1, $2, $3, $4, $5)",
+          "select public.post_link($1, $2, $3, $4, $5, false, $6)",
           [
-            groupId,
             `https://example.com/cap-${i}`,
             `Kopia ${i}`,
             "",
+            "ovrigt",
             [],
+            [groupId],
           ],
         ),
       );
@@ -643,8 +681,15 @@ describe("group writes still follow existing rate limits", () => {
     await expectFailureMatching(
       asUser(alice, (client) =>
         client.query(
-          "select public.create_group_link($1, $2, $3, $4, $5)",
-          [groupId, "https://example.com/cap-overflow", "För många", "", []],
+          "select public.post_link($1, $2, $3, $4, $5, false, $6)",
+          [
+            "https://example.com/cap-overflow",
+            "För många",
+            "",
+            "ovrigt",
+            [],
+            [groupId],
+          ],
         ),
       ),
       /rate limit exceeded for links/,

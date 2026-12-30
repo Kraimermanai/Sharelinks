@@ -89,19 +89,21 @@ describe("permission gaps", () => {
 
   before(async () => {
     await seedUsers();
-    const created = await asUser(alice, (client) =>
-      client.query("select id from public.create_link($1, $2, $3, $4)", [
-        "https://example.com/perm",
-        "Permission target",
-        "",
-        ["perm"],
-      ]),
+    const created = await admin.query(
+      `insert into public.links (owner, url, title, description)
+       values ($1, 'https://example.com/perm', 'Permission target', '')
+       returning id`,
+      [alice],
     );
     linkId = created.rows[0].id;
     const tag = await admin.query(
-      "select id from public.tags where name = 'perm'",
+      "insert into public.tags (name) values ('perm') returning id",
     );
     tagId = tag.rows[0].id;
+    await admin.query(
+      "insert into public.link_tags (link_id, tag_id) values ($1, $2)",
+      [linkId, tagId],
+    );
     await asUser(alice, (client) =>
       client.query("select public.set_own_vote($1::uuid, 1::smallint)", [linkId]),
     );

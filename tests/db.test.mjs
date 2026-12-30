@@ -425,13 +425,14 @@ describe("row level security and column grants", () => {
       ),
     );
 
-    const untagged = await asUser(bob, (client) =>
-      client.query(
-        "delete from public.link_tags where link_id = $1 and tag_id = $2",
-        [linkId, tagId],
+    await expectFailure(
+      asUser(bob, (client) =>
+        client.query(
+          "delete from public.link_tags where link_id = $1 and tag_id = $2",
+          [linkId, tagId],
+        ),
       ),
     );
-    assert.equal(untagged.rowCount, 0);
 
     const { rows } = await admin.query(
       "select title from public.links where id = $1",
@@ -440,26 +441,33 @@ describe("row level security and column grants", () => {
     assert.equal(rows[0].title, "Example story");
   });
 
-  test("owner can edit their link and change its tags", async () => {
+  test("owner can edit their link but cannot change tags directly", async () => {
     const extra = await admin.query(
       "insert into public.tags (name) values ('owner-tag') returning id",
     );
-    await asUser(alice, async (client) => {
-      const updated = await client.query(
+    const updated = await asUser(alice, (client) =>
+      client.query(
         "update public.links set title = 'Updated title' where id = $1",
         [linkId],
-      );
-      assert.equal(updated.rowCount, 1);
-      await client.query(
-        "insert into public.link_tags (link_id, tag_id) values ($1, $2)",
-        [linkId, extra.rows[0].id],
-      );
-      const removed = await client.query(
-        "delete from public.link_tags where link_id = $1 and tag_id = $2",
-        [linkId, extra.rows[0].id],
-      );
-      assert.equal(removed.rowCount, 1);
-    });
+      ),
+    );
+    assert.equal(updated.rowCount, 1);
+    await expectFailure(
+      asUser(alice, (client) =>
+        client.query(
+          "insert into public.link_tags (link_id, tag_id) values ($1, $2)",
+          [linkId, extra.rows[0].id],
+        ),
+      ),
+    );
+    await expectFailure(
+      asUser(alice, (client) =>
+        client.query(
+          "delete from public.link_tags where link_id = $1 and tag_id = $2",
+          [linkId, tagId],
+        ),
+      ),
+    );
   });
 
   test("owner cannot set score or created_at", async () => {

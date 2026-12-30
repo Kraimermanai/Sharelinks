@@ -41,7 +41,7 @@ Rules of note:
 
 - Only `http://` and `https://` URLs with a host are stored.
 - User-supplied text has length limits (username 3–32, display name 2–40 in the app, bio ≤ 280, title 1–200, description ≤ 2000, URL ≤ 2048, tag 1–32, report reason 1–500, comment 1–2000).
-- New posts use predefined topics and formats. The old free-text `create_link` RPC still works so a deploy can apply the migration before the new frontend.
+- New posts use predefined topics and formats through `post_link`. The old `create_link`, `create_group_link`, and `share_link_to_groups` RPCs are closed, and clients cannot insert or delete tags or link tags directly.
 - Signing up, including the first Google sign-in, creates a profile automatically. The generated username is random, unique case-insensitively, and is not taken from the email address or Google profile name. Username collisions are retried so signup still succeeds.
 - Public profiles live at `/u/[username]`. They show username, optional display name, short bio, a preset avatar, and that user's public links. Email and Google profile data are not stored on `profiles`. Only the owner may edit their profile, including the username. Avatar must be one of `fox`, `owl`, `cat`, `bear`, `rabbit`, `panda`.
 - `links.score` is maintained by a trigger from the vote sum. Concurrent votes on the same link take a row lock so the stored score stays correct. Owners cannot write `score` or `created_at`.
@@ -56,7 +56,7 @@ Rules of note:
 
 The frontend calls these Postgres RPCs with the anon key and the signed-in user's session. They run as the caller (`security invoker`); no service role key is used. TypeScript wrappers live in `lib/links.ts`.
 
-- `create_link(url, title, description, tags)` — signed-in users only. Normalizes the URL, stores the link, and attaches tags in one transaction. Internationalized hosts such as `https://www.åäö.se` are saved in punycode. If a tag is invalid, the link is not kept.
+- `post_link(url, title, description, topic, formats, public, group_ids)` — signed-in users only. Requires one predefined topic and at most two formats.
 - `delete_own_link(link_id)` — deletes the caller's own link.
 - `list_links(sort, tag, search, limit, offset)` — public. Returns only links with `group_id` null. `sort` is `latest`, `top`, or `trending`. `tag` and `search` can be combined with any sort. Search matches title, description, and URL; `%`, `_`, and `\` are treated as literal characters. `limit` is 1–50. Each row includes `tags` and `total_count`. If `offset` is past the last matching row, the function returns no rows, so `listLinks` reports `total` 0. The feed keeps the previously loaded total in that case.
 - `report_link(link_id, reason)` — signed-in users only. A second report of the same link by the same user is rejected.
@@ -145,7 +145,7 @@ The existing RPCs keep their signatures. After this migration is applied, the pr
 
 Each group copy is a new link insert, so it counts toward the existing daily link cap. Tags, comments, and reports on group copies use the same caps as public links. Removing a member immediately hides that group's links, votes, comments, and reports from them. Deleting a group deletes its copies.
 
-New RPCs: `create_group`, `delete_own_group`, `add_group_member`, `remove_group_member`, `list_group_members`, `create_group_link`, `share_link_to_groups`, `list_group_links`.
+New RPCs: `create_group`, `delete_own_group`, `add_group_member`, `remove_group_member`, `list_group_members`, `list_group_links`.
 
 ## Display names, tags, moderation, and personal lists
 
@@ -155,9 +155,9 @@ After login, a missing display name blocks the rest of the app until `set_displa
 
 Topics and formats are seeded with stable slugs. Existing links receive the topic Övrigt. Feed filters list only those predefined tags.
 
-Admins live in `admins` and can be inserted only with SQL or the service role. `/admin` lists open link and comment reports. Hidden links and comments disappear for non-admins. Seen marks and bookmarks are private. `/bookmarks` lists readable bookmarks only.
+Admins live in `admins` and can be inserted only with SQL or the service role. `/admin` lists open link and comment reports. Admins can also hide or delete any link or comment from `/links/[id]`. Admins can read every link, comment, vote, group, and member list, including hidden rows and groups they do not belong to. Hidden links and comments disappear for non-admins. Admins cannot vote, comment, post, or share into a group they are not a member of. Seen marks and bookmarks are private. A signed-in user can toggle a link between sedd and osedd. `/bookmarks` lists readable bookmarks only.
 
-Apply `supabase/migrations/20261230180000_privacy_moderation_mvp.sql` before deploying the matching frontend. The previous app can still create, list, vote on, and comment on public links after that migration.
+Apply `supabase/migrations/20261230180000_privacy_moderation_mvp.sql` and then `supabase/migrations/20261230210000_admin_read_all_moderation.sql` before deploying the matching frontend. The app currently on main already posts with `post_link` and marks links seen with `mark_link_seen`.
 
 ## Out of scope
 

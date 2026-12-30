@@ -7,6 +7,7 @@ export type LinkComment = {
   link_id: string;
   body: string;
   created_at: string;
+  hidden_at: string | null;
 };
 
 function requireClient(client?: SupabaseClient | null): SupabaseClient {
@@ -30,6 +31,7 @@ export async function loadLink(
   created_at: string;
   tags: string[];
   group_id: string | null;
+  hidden_at: string | null;
 } | null> {
   const supabase = requireClient(client);
   const { data, error } = await supabase
@@ -74,6 +76,7 @@ export async function loadLink(
     created_at: data.created_at,
     tags,
     group_id: data.group_id ?? null,
+    hidden_at: data.hidden_at ?? null,
   };
 }
 
@@ -84,14 +87,17 @@ export async function listComments(
   const supabase = requireClient(client);
   const { data, error } = await supabase
     .from("comments")
-    .select("id, user_id, link_id, body, created_at")
+    .select("id, user_id, link_id, body, created_at, hidden_at")
     .eq("link_id", linkId)
     .order("created_at", { ascending: true })
     .order("id", { ascending: true });
   if (error) {
     throw error;
   }
-  return (data ?? []) as LinkComment[];
+  return ((data ?? []) as LinkComment[]).map((row) => ({
+    ...row,
+    hidden_at: row.hidden_at ?? null,
+  }));
 }
 
 export async function loadCommentCounts(
