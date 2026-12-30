@@ -530,6 +530,97 @@ describe("non-members cannot read group data", () => {
   });
 });
 
+describe("group link voting", () => {
+  let copyId;
+
+  before(async () => {
+    await seedUsers();
+    const groupId = await createGroupAs(alice, "Röstrum");
+    await asUser(alice, (client) =>
+      client.query("select public.add_group_member($1, $2)", [groupId, "bob"]),
+    );
+    const copy = await asUser(alice, (client) =>
+      client.query(
+        "select id from public.create_group_link($1, $2, $3, $4, $5)",
+        [
+          groupId,
+          "https://example.com/group-vote",
+          "Grupplänk",
+          "",
+          [],
+        ],
+      ),
+    );
+    copyId = copy.rows[0].id;
+  });
+
+  test("a member can vote and the group copy score updates", async () => {
+    await asUser(bob, (client) =>
+      client.query("select public.set_own_vote($1::uuid, 1::smallint)", [
+        copyId,
+      ]),
+    );
+    const up = await asUser(bob, (client) =>
+      client.query("select score from public.links where id = $1", [copyId]),
+    );
+    assert.equal(up.rows[0].score, 1);
+
+    await asUser(bob, (client) =>
+      client.query("select public.set_own_vote($1::uuid, -1::smallint)", [
+        copyId,
+      ]),
+    );
+    const down = await asUser(alice, (client) =>
+      client.query("select score from public.links where id = $1", [copyId]),
+    );
+    assert.equal(down.rows[0].score, -1);
+
+    await asUser(bob, (client) =>
+      client.query("select public.set_own_vote($1::uuid, 0::smallint)", [
+        copyId,
+      ]),
+    );
+    const cleared = await admin.query(
+      "select score from public.links where id = $1",
+      [copyId],
+    );
+    assert.equal(cleared.rows[0].score, 0);
+  });
+
+  test("a non-member cannot vote on or read votes for a group link", async () => {
+    await asUser(bob, (client) =>
+      client.query("select public.set_own_vote($1::uuid, 1::smallint)", [
+        copyId,
+      ]),
+    );
+
+    await expectFailureMatching(
+      asUser(cara, (client) =>
+        client.query("select public.set_own_vote($1::uuid, 1::smallint)", [
+          copyId,
+        ]),
+      ),
+      /link not found/,
+    );
+
+    const outsiderVotes = await asUser(cara, (client) =>
+      client.query("select * from public.votes where link_id = $1", [copyId]),
+    );
+    assert.equal(outsiderVotes.rowCount, 0);
+
+    const anonVotes = await asAnon((client) =>
+      client.query("select * from public.votes where link_id = $1", [copyId]),
+    );
+    assert.equal(anonVotes.rowCount, 0);
+
+    const score = await admin.query(
+      "select score from public.links where id = $1",
+      [copyId],
+    );
+    assert.equal(score.rows[0].score, 1);
+  });
+});
+
 describe("group writes still follow existing rate limits", () => {
   before(seedUsers);
 

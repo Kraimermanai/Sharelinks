@@ -6,6 +6,7 @@ import { AuthPanel } from "../../auth-panel";
 import { SiteNav } from "../../site-nav";
 import { UsernameLink } from "../../username-link";
 import { useSession } from "../../use-session";
+import { VoteButtons } from "../../vote-buttons";
 import {
   createComment,
   deleteOwnComment,
@@ -14,11 +15,12 @@ import {
   type LinkComment,
 } from "@/lib/comments";
 import { swedishError } from "@/lib/errors";
-import { loadUsernames } from "@/lib/feed-data";
+import { loadOwnVotes, loadUsernames } from "@/lib/feed-data";
 import { formatDate } from "@/lib/format-date";
 import { displayHost, safeExternalUrl } from "@/lib/safe-url";
 import { getBrowserSupabaseClient } from "@/lib/supabase";
 import { validateCommentBody } from "@/lib/validation";
+import { type VoteValue } from "@/lib/vote";
 
 type LoadedLink = NonNullable<Awaited<ReturnType<typeof loadLink>>>;
 
@@ -41,6 +43,7 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
   const [link, setLink] = useState<LoadedLink | null>(null);
   const [comments, setComments] = useState<LinkComment[]>([]);
   const [usernames, setUsernames] = useState<Record<string, string>>({});
+  const [ownVote, setOwnVote] = useState<VoteValue>(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
@@ -65,13 +68,19 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
         if (!loaded) {
           setLink(null);
           setComments([]);
+          setOwnVote(0);
           setMissing(true);
           setError(null);
           return;
         }
-        const names = await loadUsernames([
-          loaded.owner,
-          ...rows.map((row) => row.user_id),
+        const [names, votes] = await Promise.all([
+          loadUsernames([
+            loaded.owner,
+            ...rows.map((row) => row.user_id),
+          ]),
+          userId
+            ? loadOwnVotes(userId, [loaded.id])
+            : Promise.resolve({} as Record<string, VoteValue>),
         ]);
         if (cancelled) {
           return;
@@ -79,6 +88,7 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
         setLink(loaded);
         setComments(rows);
         setUsernames(names);
+        setOwnVote(votes[loaded.id] ?? 0);
         setMissing(false);
         setError(null);
       } catch (caught) {
@@ -88,6 +98,7 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
         setError(swedishError(caught, "Kunde inte hämta länken. Försök igen."));
         setLink(null);
         setComments([]);
+        setOwnVote(0);
       } finally {
         if (!cancelled) {
           setLoading(false);
@@ -99,7 +110,7 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [linkId, reloadKey]);
+  }, [linkId, reloadKey, userId]);
 
   function reload() {
     setLoading(true);
@@ -159,8 +170,28 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
             </p>
           ) : null}
 
+          {actionMessage && link && !loading ? (
+            <p className="text-sm text-zinc-700 dark:text-zinc-300">
+              {actionMessage}
+            </p>
+          ) : null}
+
           {link && !loading ? (
-            <article className="flex flex-col gap-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
+            <article className="flex flex-col gap-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800 sm:flex-row">
+              <VoteButtons
+                linkId={link.id}
+                score={link.score}
+                ownVote={ownVote}
+                signedIn={signedIn}
+                onNeedSignIn={(text) => setActionMessage(promptSignIn(text))}
+                onScore={(score) =>
+                  setLink((current) =>
+                    current ? { ...current, score } : current,
+                  )
+                }
+                onOwnVote={setOwnVote}
+              />
+              <div className="flex min-w-0 flex-1 flex-col gap-3">
               {href ? (
                 <a
                   href={href}
@@ -183,7 +214,7 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
               ) : null}
               <p className="text-sm text-zinc-600 dark:text-zinc-400">
                 <UsernameLink username={usernames[link.owner] ?? "okänd"} /> ·{" "}
-                {formatDate(link.created_at)} · {link.score} poäng
+                {formatDate(link.created_at)}
               </p>
               {link.group_id ? (
                 <p className="text-sm">
@@ -207,6 +238,7 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
                   ))}
                 </div>
               ) : null}
+              </div>
             </article>
           ) : null}
 
@@ -266,7 +298,7 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
 
       {!configured ? null : session.status === "signed-out" ? (
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          Logga in för att kommentera.
+          Logga in för att rösta eller kommentera.
         </p>
       ) : null}
     </div>

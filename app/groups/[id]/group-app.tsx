@@ -7,10 +7,11 @@ import { AuthPanel } from "../../auth-panel";
 import { SiteNav } from "../../site-nav";
 import { UsernameLink } from "../../username-link";
 import { useSession } from "../../use-session";
+import { VoteButtons } from "../../vote-buttons";
 import { commentCountLabel, loadCommentCounts } from "@/lib/comments";
 import { swedishError } from "@/lib/errors";
 import { formatDate } from "@/lib/format-date";
-import { loadUsernames } from "@/lib/feed-data";
+import { loadOwnVotes, loadUsernames } from "@/lib/feed-data";
 import {
   addGroupMember,
   createGroupLink,
@@ -31,6 +32,17 @@ import {
   validateMemberUsername,
   type FieldErrors,
 } from "@/lib/validation";
+import { type VoteValue } from "@/lib/vote";
+
+function promptSignIn(message: string) {
+  const target = document.getElementById("logga-in");
+  target?.scrollIntoView({ behavior: "smooth", block: "center" });
+  const email = target?.querySelector("input");
+  if (email instanceof HTMLInputElement) {
+    email.focus();
+  }
+  return message;
+}
 
 export function GroupApp({ groupId }: { groupId: string }) {
   const session = useSession();
@@ -42,6 +54,7 @@ export function GroupApp({ groupId }: { groupId: string }) {
   const [members, setMembers] = useState<GroupMember[]>([]);
   const [links, setLinks] = useState<ListedLink[]>([]);
   const [usernames, setUsernames] = useState<Record<string, string>>({});
+  const [ownVotes, setOwnVotes] = useState<Record<string, VoteValue>>({});
   const [commentCounts, setCommentCounts] = useState<Record<string, number>>(
     {},
   );
@@ -50,6 +63,7 @@ export function GroupApp({ groupId }: { groupId: string }) {
   );
   const [error, setError] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
+  const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
   const isOwner = Boolean(group && userId && group.owner === userId);
@@ -86,8 +100,14 @@ export function GroupApp({ groupId }: { groupId: string }) {
           listGroupMembers(groupId),
           listGroupLinks(groupId),
         ]);
-        const [names, counts] = await Promise.all([
+        const [names, votes, counts] = await Promise.all([
           loadUsernames(feed.items.map((item) => item.owner)),
+          userId
+            ? loadOwnVotes(
+                userId,
+                feed.items.map((item) => item.id),
+              )
+            : Promise.resolve({}),
           loadCommentCounts(feed.items.map((item) => item.id)).catch(() => ({})),
         ]);
         if (cancelled) {
@@ -97,6 +117,7 @@ export function GroupApp({ groupId }: { groupId: string }) {
         setMembers(memberRows);
         setLinks(feed.items);
         setUsernames(names);
+        setOwnVotes(votes);
         setCommentCounts(counts);
         setMissing(false);
         setError(null);
@@ -118,7 +139,7 @@ export function GroupApp({ groupId }: { groupId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [groupId, reloadKey, signedIn]);
+  }, [groupId, reloadKey, signedIn, userId]);
 
   function reload() {
     setLoading(true);
@@ -203,6 +224,11 @@ export function GroupApp({ groupId }: { groupId: string }) {
 
           <section className="flex flex-col gap-4">
             <h2 className="text-lg font-medium">Gruppflöde</h2>
+            {actionMessage ? (
+              <p className="text-sm text-zinc-700 dark:text-zinc-300">
+                {actionMessage}
+              </p>
+            ) : null}
             {links.length === 0 ? (
               <p className="text-sm text-zinc-600 dark:text-zinc-400">
                 Inga länkar i gruppen ännu.
@@ -215,7 +241,20 @@ export function GroupApp({ groupId }: { groupId: string }) {
                     link={link}
                     username={usernames[link.owner] ?? "okänd"}
                     commentCount={commentCounts[link.id] ?? 0}
+                    ownVote={ownVotes[link.id] ?? 0}
+                    signedIn={signedIn}
                     isOwner={userId === link.owner}
+                    onNeedSignIn={(text) => setActionMessage(promptSignIn(text))}
+                    onScore={(score) =>
+                      setLinks((current) =>
+                        current.map((item) =>
+                          item.id === link.id ? { ...item, score } : item,
+                        ),
+                      )
+                    }
+                    onOwnVote={(value) =>
+                      setOwnVotes((current) => ({ ...current, [link.id]: value }))
+                    }
                     onDeleted={() => reload()}
                   />
                 ))}
@@ -440,13 +479,23 @@ function GroupLinkCard({
   link,
   username,
   commentCount,
+  ownVote,
+  signedIn,
   isOwner,
+  onNeedSignIn,
+  onScore,
+  onOwnVote,
   onDeleted,
 }: {
   link: ListedLink;
   username: string;
   commentCount: number;
+  ownVote: VoteValue;
+  signedIn: boolean;
   isOwner: boolean;
+  onNeedSignIn: (message: string) => void;
+  onScore: (score: number) => void;
+  onOwnVote: (value: VoteValue) => void;
   onDeleted: () => void;
 }) {
   const href = safeExternalUrl(link.url);
@@ -467,7 +516,17 @@ function GroupLinkCard({
   }
 
   return (
-    <li className="flex flex-col gap-2 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
+    <li className="flex flex-col gap-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800 sm:flex-row">
+      <VoteButtons
+        linkId={link.id}
+        score={link.score}
+        ownVote={ownVote}
+        signedIn={signedIn}
+        onNeedSignIn={onNeedSignIn}
+        onScore={onScore}
+        onOwnVote={onOwnVote}
+      />
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
       {href ? (
         <a
           href={href}
@@ -489,8 +548,7 @@ function GroupLinkCard({
         </p>
       ) : null}
       <p className="text-sm text-zinc-600 dark:text-zinc-400">
-        <UsernameLink username={username} /> · {formatDate(link.created_at)} ·{" "}
-        {link.score} poäng
+        <UsernameLink username={username} /> · {formatDate(link.created_at)}
       </p>
       <p className="text-sm">
         <Link
@@ -545,6 +603,7 @@ function GroupLinkCard({
       {message ? (
         <p className="text-sm text-zinc-700 dark:text-zinc-300">{message}</p>
       ) : null}
+      </div>
     </li>
   );
 }
