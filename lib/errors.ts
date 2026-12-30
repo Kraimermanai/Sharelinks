@@ -107,6 +107,33 @@ export function swedishError(error: unknown, fallback: string): string {
   if (lower.includes("profiles_display_name_len")) {
     return "Visningsnamnet får vara högst 50 tecken.";
   }
+  if (lower.includes("display name is required")) {
+    return "Ange ett visningsnamn.";
+  }
+  if (lower.includes("display name must be 2-40")) {
+    return "Visningsnamnet måste vara 2–40 tecken.";
+  }
+  if (lower.includes("display name is invalid")) {
+    return "Visningsnamnet får inte innehålla kontrolltecken.";
+  }
+  if (lower.includes("topic is required") || lower.includes("topic is invalid")) {
+    return "Välj ett ämne.";
+  }
+  if (lower.includes("format is invalid") || lower.includes("at most 2 formats")) {
+    return "Välj högst två giltiga format.";
+  }
+  if (lower.includes("comment already reported")) {
+    return "Du har redan rapporterat den här kommentaren.";
+  }
+  if (lower.includes("comment not found")) {
+    return "Kommentaren finns inte längre.";
+  }
+  if (lower.includes("admin required")) {
+    return "Du har inte behörighet till den här sidan.";
+  }
+  if (lower.includes("is_admin cannot be changed")) {
+    return "Administratörsrollen kan inte ändras här.";
+  }
   if (lower.includes("profiles_bio_len")) {
     return "Bion får vara högst 280 tecken.";
   }

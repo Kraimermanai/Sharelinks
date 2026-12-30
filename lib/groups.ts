@@ -12,6 +12,7 @@ export type ShareGroup = {
 export type GroupMember = {
   user_id: string;
   username: string;
+  display_name: string;
 };
 
 export const GROUP_FEED_PAGE_SIZE = 20;
@@ -126,7 +127,10 @@ export async function listGroupMembers(
   if (error) {
     throw error;
   }
-  return (data ?? []) as GroupMember[];
+  return ((data ?? []) as GroupMember[]).map((row) => ({
+    ...row,
+    display_name: row.display_name ?? "",
+  }));
 }
 
 export async function listGroupLinks(

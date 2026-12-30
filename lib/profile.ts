@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { normalizeAvatar, type AvatarId } from "./avatars";
 import { profilePath } from "./profile-path";
+import { setDisplayName } from "./moderation";
 import { getBrowserSupabaseClient } from "./supabase";
 
 export { profilePath };
@@ -146,6 +147,7 @@ export async function listProfileLinks(
     .select("id, owner, url, title, description, score, created_at")
     .eq("owner", ownerId)
     .is("group_id", null)
+    .is("hidden_at", null)
     .order("created_at", { ascending: false })
     .order("id", { ascending: false })
     .limit(PROFILE_LINKS_LIMIT);
@@ -182,11 +184,11 @@ export async function updateOwnProfile(
   client?: SupabaseClient | null,
 ): Promise<PublicProfile> {
   const supabase = requireClient(client);
+  await setDisplayName(input.display_name, supabase);
   const { data, error } = await supabase
     .from("profiles")
     .update({
       username: input.username,
-      display_name: input.display_name,
       bio: input.bio,
       avatar: input.avatar,
     })

@@ -40,8 +40,8 @@ Apply migrations in `supabase/migrations/` in filename order, in the Supabase SQ
 Rules of note:
 
 - Only `http://` and `https://` URLs with a host are stored.
-- User-supplied text has length limits (username 3–32, display name ≤ 50, bio ≤ 280, title 1–200, description ≤ 2000, URL ≤ 2048, tag 1–32, report reason 1–500, comment 1–2000).
-- Tag names are stored lowercase and may include `å`, `ä`, and `ö`. Any signed-in user may create a tag; tags are shared and cannot be renamed or deleted by users. Only a link’s owner may attach or detach tags on that link.
+- User-supplied text has length limits (username 3–32, display name 2–40 in the app, bio ≤ 280, title 1–200, description ≤ 2000, URL ≤ 2048, tag 1–32, report reason 1–500, comment 1–2000).
+- New posts use predefined topics and formats. The old free-text `create_link` RPC still works so a deploy can apply the migration before the new frontend.
 - Signing up, including the first Google sign-in, creates a profile automatically. The generated username is random, unique case-insensitively, and is not taken from the email address or Google profile name. Username collisions are retried so signup still succeeds.
 - Public profiles live at `/u/[username]`. They show username, optional display name, short bio, a preset avatar, and that user's public links. Email and Google profile data are not stored on `profiles`. Only the owner may edit their profile, including the username. Avatar must be one of `fox`, `owl`, `cat`, `bear`, `rabbit`, `panda`.
 - `links.score` is maintained by a trigger from the vote sum. Concurrent votes on the same link take a row lock so the stored score stays correct. Owners cannot write `score` or `created_at`.
@@ -147,6 +147,18 @@ Each group copy is a new link insert, so it counts toward the existing daily lin
 
 New RPCs: `create_group`, `delete_own_group`, `add_group_member`, `remove_group_member`, `list_group_members`, `create_group_link`, `share_link_to_groups`, `list_group_links`.
 
+## Display names, tags, moderation, and personal lists
+
+After login, a missing display name blocks the rest of the app until `set_display_name` stores a trimmed 2–40 character name. The profile URL stays `/u/[username]`. Feeds, comments, and group members show the display name.
+
+`post_link` creates a public link and any group copies in one transaction. A retry with the same user and normalized URL within 15 minutes reuses the existing row. Set `p_public` to false to share only with groups.
+
+Topics and formats are seeded with stable slugs. Existing links receive the topic Övrigt. Feed filters list only those predefined tags.
+
+Admins live in `admins` and can be inserted only with SQL or the service role. `/admin` lists open link and comment reports. Hidden links and comments disappear for non-admins. Seen marks and bookmarks are private. `/bookmarks` lists readable bookmarks only.
+
+Apply `supabase/migrations/20261230180000_privacy_moderation_mvp.sql` before deploying the matching frontend. The previous app can still create, list, vote on, and comment on public links after that migration.
+
 ## Out of scope
 
-Link previews, bookmarks, admin view, and avatar image upload are not part of this step.
+Link previews and avatar image upload are not part of this step.

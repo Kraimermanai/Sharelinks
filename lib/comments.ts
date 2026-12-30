@@ -34,7 +34,7 @@ export async function loadLink(
   const supabase = requireClient(client);
   const { data, error } = await supabase
     .from("links")
-    .select("id, owner, url, title, description, score, created_at, group_id")
+    .select("id, owner, url, title, description, score, created_at, group_id, hidden_at")
     .eq("id", linkId)
     .maybeSingle();
   if (error) {

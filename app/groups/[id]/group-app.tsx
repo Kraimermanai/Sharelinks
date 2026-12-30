@@ -11,10 +11,9 @@ import { VoteButtons } from "../../vote-buttons";
 import { commentCountLabel, loadCommentCounts } from "@/lib/comments";
 import { swedishError } from "@/lib/errors";
 import { formatDate } from "@/lib/format-date";
-import { loadOwnVotes, loadUsernames } from "@/lib/feed-data";
+import { loadOwnVotes, loadProfileNames, type ProfileName } from "@/lib/feed-data";
 import {
   addGroupMember,
-  createGroupLink,
   deleteOwnGroup,
   listGroupLinks,
   listGroupMembers,
@@ -25,11 +24,14 @@ import {
 } from "@/lib/groups";
 import type { ListedLink } from "@/lib/links";
 import { deleteOwnLink } from "@/lib/links";
+import { postLink } from "@/lib/moderation";
+import { FORMAT_TAGS, TOPIC_TAGS, tagLabel, visiblePredefinedTags } from "@/lib/tags";
 import { displayHost, safeExternalUrl } from "@/lib/safe-url";
 import { getBrowserSupabaseClient } from "@/lib/supabase";
 import {
   validateLinkForm,
   validateMemberUsername,
+  validatePostTags,
   type FieldErrors,
 } from "@/lib/validation";
 import { type VoteValue } from "@/lib/vote";
@@ -53,7 +55,7 @@ export function GroupApp({ groupId }: { groupId: string }) {
   const [group, setGroup] = useState<ShareGroup | null>(null);
   const [members, setMembers] = useState<GroupMember[]>([]);
   const [links, setLinks] = useState<ListedLink[]>([]);
-  const [usernames, setUsernames] = useState<Record<string, string>>({});
+  const [profiles, setProfiles] = useState<Record<string, ProfileName>>({});
   const [ownVotes, setOwnVotes] = useState<Record<string, VoteValue>>({});
   const [commentCounts, setCommentCounts] = useState<Record<string, number>>(
     {},
@@ -101,7 +103,7 @@ export function GroupApp({ groupId }: { groupId: string }) {
           listGroupLinks(groupId),
         ]);
         const [names, votes, counts] = await Promise.all([
-          loadUsernames(feed.items.map((item) => item.owner)),
+          loadProfileNames(feed.items.map((item) => item.owner)),
           userId
             ? loadOwnVotes(
                 userId,
@@ -116,7 +118,7 @@ export function GroupApp({ groupId }: { groupId: string }) {
         setGroup(loaded);
         setMembers(memberRows);
         setLinks(feed.items);
-        setUsernames(names);
+        setProfiles(names);
         setOwnVotes(votes);
         setCommentCounts(counts);
         setMissing(false);
@@ -213,7 +215,10 @@ export function GroupApp({ groupId }: { groupId: string }) {
               <ul className="flex flex-col gap-1 text-sm">
                 {members.map((member) => (
                   <li key={member.user_id}>
-                    <UsernameLink username={member.username} />
+                    <UsernameLink
+                      username={member.username}
+                      displayName={member.display_name}
+                    />
                   </li>
                 ))}
               </ul>
@@ -239,7 +244,8 @@ export function GroupApp({ groupId }: { groupId: string }) {
                   <GroupLinkCard
                     key={link.id}
                     link={link}
-                    username={usernames[link.owner] ?? "okänd"}
+                    username={profiles[link.owner]?.username ?? "okänd"}
+                    displayName={profiles[link.owner]?.display_name ?? ""}
                     commentCount={commentCounts[link.id] ?? 0}
                     ownVote={ownVotes[link.id] ?? 0}
                     signedIn={signedIn}
@@ -324,7 +330,10 @@ function MemberAdmin({
             key={member.user_id}
             className="flex flex-wrap items-center justify-between gap-2"
           >
-            <UsernameLink username={member.username} />
+            <UsernameLink
+              username={member.username}
+              displayName={member.display_name}
+            />
             {member.user_id === ownerId ? (
               <span className="text-zinc-600 dark:text-zinc-400">Ägare</span>
             ) : (
@@ -374,32 +383,39 @@ function GroupPostForm({
   const [url, setUrl] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [tags, setTags] = useState("");
+  const [topic, setTopic] = useState("");
+  const [formats, setFormats] = useState<string[]>([]);
   const [errors, setErrors] = useState<FieldErrors>({});
+  const [tagError, setTagError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const result = validateLinkForm({ url, title, description, tags });
+    const result = validateLinkForm({ url, title, description, tags: "" });
+    const nextTagError = validatePostTags(topic, formats);
     setErrors(result.errors);
+    setTagError(nextTagError);
     setFormError(null);
-    if (!result.values) {
+    if (!result.values || nextTagError) {
       return;
     }
     setPending(true);
     try {
-      await createGroupLink({
-        groupId,
+      await postLink({
         url: result.values.url,
         title: result.values.title,
         description: result.values.description,
-        tags: result.values.tags,
+        topic,
+        formats,
+        isPublic: false,
+        groupIds: [groupId],
       });
       setUrl("");
       setTitle("");
       setDescription("");
-      setTags("");
+      setTopic("");
+      setFormats([]);
       onPosted();
     } catch (caught) {
       setFormError(
@@ -449,17 +465,46 @@ function GroupPostForm({
           />
         </label>
         <label className="flex flex-col gap-1 text-sm">
-          Taggar
-          <input
-            type="text"
-            value={tags}
-            onChange={(event) => setTags(event.target.value)}
+          Ämne
+          <select
+            value={topic}
+            onChange={(event) => setTopic(event.target.value)}
             className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
-          />
-          {errors.tags ? (
-            <span className="text-red-700 dark:text-red-400">{errors.tags}</span>
-          ) : null}
+          >
+            <option value="">Välj ämne</option>
+            {TOPIC_TAGS.map((item) => (
+              <option key={item.slug} value={item.slug}>
+                {item.label}
+              </option>
+            ))}
+          </select>
         </label>
+        <fieldset className="flex flex-col gap-2 text-sm">
+          <legend>Format (högst två)</legend>
+          {FORMAT_TAGS.map((item) => (
+            <label key={item.slug} className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={formats.includes(item.slug)}
+                onChange={(event) => {
+                  setFormats((current) => {
+                    if (event.target.checked) {
+                      if (current.length >= 2) {
+                        return current;
+                      }
+                      return [...current, item.slug];
+                    }
+                    return current.filter((slug) => slug !== item.slug);
+                  });
+                }}
+              />
+              {item.label}
+            </label>
+          ))}
+        </fieldset>
+        {tagError ? (
+          <span className="text-sm text-red-700 dark:text-red-400">{tagError}</span>
+        ) : null}
         <button
           type="submit"
           disabled={pending}
@@ -478,6 +523,7 @@ function GroupPostForm({
 function GroupLinkCard({
   link,
   username,
+  displayName,
   commentCount,
   ownVote,
   signedIn,
@@ -489,6 +535,7 @@ function GroupLinkCard({
 }: {
   link: ListedLink;
   username: string;
+  displayName: string;
   commentCount: number;
   ownVote: VoteValue;
   signedIn: boolean;
@@ -548,7 +595,8 @@ function GroupLinkCard({
         </p>
       ) : null}
       <p className="text-sm text-zinc-600 dark:text-zinc-400">
-        <UsernameLink username={username} /> · {formatDate(link.created_at)}
+        <UsernameLink username={username} displayName={displayName} /> ·{" "}
+        {formatDate(link.created_at)}
       </p>
       <p className="text-sm">
         <Link
@@ -558,14 +606,14 @@ function GroupLinkCard({
           {commentCountLabel(commentCount)}
         </Link>
       </p>
-      {link.tags.length > 0 ? (
+      {visiblePredefinedTags(link.tags).length > 0 ? (
         <div className="flex flex-wrap gap-2">
-          {link.tags.map((name) => (
+          {visiblePredefinedTags(link.tags).map((item) => (
             <span
-              key={name}
+              key={item.slug}
               className="min-h-8 rounded-full border border-zinc-300 px-3 py-1 text-xs dark:border-zinc-700"
             >
-              {name}
+              {tagLabel(item.slug)}
             </span>
           ))}
         </div>
