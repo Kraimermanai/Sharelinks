@@ -23,6 +23,11 @@ export type ProfileLink = {
   score: number;
   created_at: string;
   tags: string[];
+  preview_title?: string | null;
+  preview_description?: string | null;
+  preview_image_url?: string | null;
+  preview_site_name?: string | null;
+  preview_fetched_at?: string | null;
 };
 
 export const PROFILE_LINKS_LIMIT = 50;
@@ -144,7 +149,9 @@ export async function listProfileLinks(
   const supabase = requireClient(client);
   const { data, error } = await supabase
     .from("links")
-    .select("id, owner, url, title, description, score, created_at")
+    .select(
+      "id, owner, url, title, description, score, created_at, preview_title, preview_description, preview_image_url, preview_site_name, preview_fetched_at",
+    )
     .eq("owner", ownerId)
     .is("group_id", null)
     .is("hidden_at", null)
@@ -170,6 +177,11 @@ export async function listProfileLinks(
     score: Number(row.score) || 0,
     created_at: row.created_at,
     tags: tagsByLink[row.id] ?? [],
+    preview_title: row.preview_title ?? null,
+    preview_description: row.preview_description ?? null,
+    preview_image_url: row.preview_image_url ?? null,
+    preview_site_name: row.preview_site_name ?? null,
+    preview_fetched_at: row.preview_fetched_at ?? null,
   }));
 }
 

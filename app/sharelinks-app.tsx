@@ -11,6 +11,7 @@ import {
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Favicon } from "./favicon";
+import { LinkPreviewBlock } from "./link-preview";
 import { PageShell } from "./page-shell";
 import { EmptyView, ErrorView, FeedSkeleton } from "./status-views";
 import { FormatPicker, TopicPicker } from "./tag-picker";
@@ -54,6 +55,12 @@ import {
   tagLabel,
   visiblePredefinedTags,
 } from "@/lib/tags";
+import {
+  loadLinkPreviews,
+  mergeLinkPreviews,
+  postedLinkId,
+  requestLinkPreview,
+} from "@/lib/preview";
 import { safeExternalUrl } from "@/lib/safe-url";
 import { getBrowserSupabaseClient } from "@/lib/supabase";
 import {
@@ -185,9 +192,16 @@ export function ShareLinksApp() {
         if (cancelled || currentRequest !== requestId.current) {
           return;
         }
-        setFeed(applyListPage(emptyFeedState(), page));
+        const previews = await loadLinkPreviews(
+          page.items.map((item) => item.id),
+        ).catch(() => ({}));
+        const hydrated = {
+          ...page,
+          items: mergeLinkPreviews(page.items, previews),
+        };
+        setFeed(applyListPage(emptyFeedState(), hydrated));
         setFeedError(null);
-        await hydrateExtras(page.items, true, currentRequest);
+        await hydrateExtras(hydrated.items, true, currentRequest);
       } catch (error) {
         if (cancelled || !isCurrentFeedRequest(currentRequest, requestId.current)) {
           return;
@@ -247,8 +261,15 @@ export function ShareLinksApp() {
       if (currentRequest !== requestId.current) {
         return;
       }
-      setFeed((previous) => applyListPage(previous, page));
-      await hydrateExtras(page.items, false, currentRequest);
+      const previews = await loadLinkPreviews(
+        page.items.map((item) => item.id),
+      ).catch(() => ({}));
+      const hydrated = {
+        ...page,
+        items: mergeLinkPreviews(page.items, previews),
+      };
+      setFeed((previous) => applyListPage(previous, hydrated));
+      await hydrateExtras(hydrated.items, false, currentRequest);
     } catch (error) {
       if (!isCurrentFeedRequest(currentRequest, requestId.current)) {
         return;
@@ -548,7 +569,7 @@ function PostLinkForm({
 
     setPending(true);
     try {
-      await postLink({
+      const posted = await postLink({
         url: result.values.url,
         title: result.values.title,
         description: result.values.description,
@@ -557,6 +578,7 @@ function PostLinkForm({
         isPublic: sharePublic,
         groupIds: selectedGroups,
       });
+      const postedId = postedLinkId(posted);
       setUrl("");
       setTitle("");
       setDescription("");
@@ -570,6 +592,11 @@ function PostLinkForm({
           : "Länken delades till de valda grupperna.",
       );
       await onPosted();
+      if (postedId) {
+        void requestLinkPreview(postedId)
+          .then(() => onPosted())
+          .catch(() => undefined);
+      }
     } catch (error) {
       setFormError(
         swedishError(error, "Kunde inte publicera länken. Kontrollera fälten."),
@@ -792,6 +819,20 @@ function LinkCard({
             {link.description}
           </p>
         ) : null}
+        <LinkPreviewBlock
+          linkId={link.id}
+          url={link.url}
+          groupId={link.group_id ?? null}
+          preview={{
+            id: link.id,
+            group_id: link.group_id ?? null,
+            preview_title: link.preview_title ?? null,
+            preview_description: link.preview_description ?? null,
+            preview_image_url: link.preview_image_url ?? null,
+            preview_site_name: link.preview_site_name ?? null,
+            preview_fetched_at: link.preview_fetched_at ?? null,
+          }}
+        />
         {visiblePredefinedTags(link.tags).length > 0 ? (
           <div className="flex flex-wrap gap-2">
             {visiblePredefinedTags(link.tags).map((item) => (

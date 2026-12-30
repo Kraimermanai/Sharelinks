@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Favicon } from "../../favicon";
+import { LinkPreviewBlock } from "../../link-preview";
 import { EmptyView, ErrorView, DetailSkeleton } from "../../status-views";
 import { UsernameLink } from "../../username-link";
 import { useSession } from "../../use-session";
@@ -235,6 +236,20 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
                   {link.description}
                 </p>
               ) : null}
+              <LinkPreviewBlock
+                linkId={link.id}
+                url={link.url}
+                groupId={link.group_id}
+                preview={{
+                  id: link.id,
+                  group_id: link.group_id,
+                  preview_title: link.preview_title,
+                  preview_description: link.preview_description,
+                  preview_image_url: link.preview_image_url,
+                  preview_site_name: link.preview_site_name,
+                  preview_fetched_at: link.preview_fetched_at,
+                }}
+              />
               <p className="text-sm sl-muted">
                 <UsernameLink
                   username={profiles[link.owner]?.username ?? "okänd"}

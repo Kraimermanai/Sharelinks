@@ -274,6 +274,15 @@ async function rpc(name: string, args: Record<string, unknown> = {}) {
   if (name === "can_write_link") {
     return { data: true, error: null };
   }
+  if (name === "set_link_preview") {
+    return { data: { id: args.p_link_id }, error: null };
+  }
+  if (name === "post_link") {
+    return {
+      data: { id: MOCK_LINKS[0].id },
+      error: null,
+    };
+  }
   if (name === "list_group_members") {
     return { data: MOCK_MEMBERS, error: null };
   }
@@ -294,6 +303,7 @@ export function createMockSupabaseClient(): SupabaseClient {
         return {
           data: {
             session: {
+              access_token: "mock-access-token",
               user: {
                 id: MOCK_USER_ID,
                 email: "ada@example.com",

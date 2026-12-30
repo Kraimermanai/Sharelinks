@@ -161,6 +161,18 @@ Admins live in `admins` and can be inserted only with SQL or the service role. `
 
 Apply `supabase/migrations/20261230180000_privacy_moderation_mvp.sql` and then `supabase/migrations/20261230210000_admin_read_all_moderation.sql` before deploying the matching frontend. The app currently on main already posts with `post_link` and marks links seen with `mark_link_seen`.
 
+## Link previews
+
+When a signed-in user posts a link, the app stores the post first and then asks `POST /api/preview` for Open Graph data. Preview failures never fail the post. The route fetches the page on the Node.js runtime, extracts `og:title`, `og:description`, `og:image`, and `og:site_name`, and falls back to `<title>` and the meta description. YouTube watch, share, shorts, and mobile URLs with an `[A-Za-z0-9_-]{11}` id get a thumbnail from `i.ytimg.com` and play in a click-to-load `youtube-nocookie.com` iframe.
+
+The preview fetch allows only `http`/`https` on ports 80 and 443, resolves DNS, blocks private and metadata addresses, follows at most three redirects with a fresh check on every hop, pins the connection to the validated IP, times out after about five seconds, and reads at most about 1 MB of HTML. Preview images are not hotlinked. `GET /api/preview-image?linkId=` looks up the stored `preview_image_url` with the caller's row-level security and proxies a non-SVG `image/*` response of at most about 5 MB.
+
+Public preview images can be loaded by anyone who can read the public link. Group preview images are fetched with the signed-in member's `Authorization` header into a blob URL, because an `<img>` tag cannot send the browser-only session. Non-members and anonymous callers get no group preview columns and no group image.
+
+`set_link_preview` is `SECURITY DEFINER` and writes only when `auth.uid()` is the link owner. The Next.js route calls that RPC with the owner's access token. There is no service-role key in the app, so a determined owner could submit preview fields themselves. That is accepted technical debt.
+
+Apply `supabase/migrations/20261231120000_link_previews.sql` before deploying the matching frontend. The new columns are nullable, existing RPC signatures stay the same, and the app currently on main can keep listing and posting links after the migration.
+
 ## Out of scope
 
-Link previews and avatar image upload are not part of this step.
+Avatar image upload is not part of this step.
