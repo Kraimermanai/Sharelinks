@@ -2,8 +2,8 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { AuthPanel } from "../../auth-panel";
-import { SiteNav } from "../../site-nav";
+import { Favicon } from "../../favicon";
+import { EmptyView, ErrorView, DetailSkeleton } from "../../status-views";
 import { UsernameLink } from "../../username-link";
 import { useSession } from "../../use-session";
 import { SeenToggle } from "../../seen-toggle";
@@ -30,8 +30,9 @@ import {
 import { reportLink } from "@/lib/links";
 import { tagLabel, visiblePredefinedTags } from "@/lib/tags";
 import { validateReportReason } from "@/lib/validation";
-import { formatDate } from "@/lib/format-date";
-import { displayHost, safeExternalUrl } from "@/lib/safe-url";
+import { formatRelativeTime } from "@/lib/format-date";
+import { safeExternalUrl } from "@/lib/safe-url";
+import { showCommentReport } from "@/lib/ui-copy";
 import { getBrowserSupabaseClient } from "@/lib/supabase";
 import { validateCommentBody } from "@/lib/validation";
 import { type VoteValue } from "@/lib/vote";
@@ -39,6 +40,7 @@ import { type VoteValue } from "@/lib/vote";
 type LoadedLink = NonNullable<Awaited<ReturnType<typeof loadLink>>>;
 
 function promptSignIn(message: string) {
+  window.dispatchEvent(new Event("sharelinks-open-auth"));
   const target = document.getElementById("logga-in");
   target?.scrollIntoView({ behavior: "smooth", block: "center" });
   const email = target?.querySelector("input");
@@ -153,62 +155,43 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
   const href = link ? safeExternalUrl(link.url) : null;
 
   return (
-    <div className="mx-auto flex min-h-screen w-full max-w-3xl flex-col gap-8 px-4 py-8 sm:px-6 sm:py-12">
-      <header className="flex flex-col gap-4 border-b border-zinc-200 pb-6 dark:border-zinc-800 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex flex-col gap-2">
-          <SiteNav />
-          <p className="text-sm">
-            <Link href="/" className="underline-offset-2 hover:underline">
-              Tillbaka till flödet
-            </Link>
-          </p>
-          <h1 className="text-3xl font-semibold tracking-tight">ShareLinks</h1>
-          <p className="max-w-xl text-zinc-600 dark:text-zinc-400">
-            Kommentarer visas som vanlig text. Utloggade kan läsa dem.
-          </p>
-        </div>
-        <AuthPanel session={session} />
+    <div className="sl-shell">
+      <header className="flex flex-col gap-2">
+        <p className="text-sm">
+          <Link href="/" className="underline-offset-2 hover:underline">
+            Tillbaka till flödet
+          </Link>
+        </p>
+        <h1 className="text-3xl font-semibold tracking-tight">Länk</h1>
+        <p className="max-w-xl sl-muted">
+          Kommentarer visas som vanlig text. Utloggade kan läsa dem.
+        </p>
       </header>
 
       {session.status === "unconfigured" ? (
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        <p className="text-sm sl-muted">
           Lägg till Supabase-URL och anon-nyckel för att visa länken.
         </p>
       ) : (
         <>
-          {loading ? (
-            <p className="text-sm text-zinc-600 dark:text-zinc-400">
-              Laddar länk…
-            </p>
-          ) : null}
+          {loading ? <DetailSkeleton /> : null}
 
-          {error ? (
-            <div className="flex flex-col gap-2">
-              <p className="text-sm text-red-700 dark:text-red-400">{error}</p>
-              <button
-                type="button"
-                onClick={() => reload()}
-                className="w-fit rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
-              >
-                Försök igen
-              </button>
-            </div>
-          ) : null}
+          {error ? <ErrorView message={error} onRetry={() => reload()} /> : null}
 
           {missing ? (
-            <p className="text-sm text-zinc-600 dark:text-zinc-400">
-              Länken finns inte längre.
-            </p>
+            <EmptyView title="Länken finns inte längre.">
+              Den kan ha tagits bort eller så saknar du behörighet.
+            </EmptyView>
           ) : null}
 
           {actionMessage && link && !loading ? (
-            <p className="text-sm text-zinc-700 dark:text-zinc-300">
+            <p className="text-sm ">
               {actionMessage}
             </p>
           ) : null}
 
           {link && !loading ? (
-            <article className="flex flex-col gap-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800 sm:flex-row">
+            <article className="flex flex-col gap-3 sl-card p-4 sm:flex-row">
               {canWrite ? (
                 <VoteButtons
                   linkId={link.id}
@@ -224,16 +207,17 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
                   onOwnVote={setOwnVote}
                 />
               ) : (
-                <p className="text-sm text-zinc-600 dark:text-zinc-400">
+                <p className="text-sm sl-muted">
                   {link.score}
                 </p>
               )}
               <div className="flex min-w-0 flex-1 flex-col gap-3">
               {link.hidden_at ? (
-                <p className="w-fit rounded-md border border-amber-400 bg-amber-50 px-2 py-1 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
+                <p className="w-fit rounded-[var(--radius-md)] border border-[var(--warning)] bg-[var(--warning-bg)] px-2 py-1 text-sm text-[var(--warning)]">
                   Dold länk. Vanliga användare kan inte se den.
                 </p>
               ) : null}
+              <Favicon url={link.url} />
               {href ? (
                 <a
                   href={href}
@@ -246,20 +230,17 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
               ) : (
                 <h2 className="break-words text-2xl font-medium">{link.title}</h2>
               )}
-              <p className="break-all text-sm text-zinc-600 dark:text-zinc-400">
-                {href ? displayHost(href) : link.url}
-              </p>
               {link.description ? (
                 <p className="whitespace-pre-wrap break-words text-sm leading-6">
                   {link.description}
                 </p>
               ) : null}
-              <p className="text-sm text-zinc-600 dark:text-zinc-400">
+              <p className="text-sm sl-muted">
                 <UsernameLink
                   username={profiles[link.owner]?.username ?? "okänd"}
                   displayName={profiles[link.owner]?.display_name}
                 /> ·{" "}
-                {formatDate(link.created_at)}
+                <time dateTime={link.created_at}>{formatRelativeTime(link.created_at)}</time>
               </p>
               {link.group_id ? (
                 <p className="text-sm">
@@ -276,7 +257,7 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
                   {visiblePredefinedTags(link.tags).map((item) => (
                     <span
                       key={item.slug}
-                      className="min-h-8 rounded-full border border-zinc-300 px-3 py-1 text-xs dark:border-zinc-700"
+                      className="sl-chip"
                     >
                       {tagLabel(item.slug)}
                     </span>
@@ -304,7 +285,7 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
                   setReportOpen((open) => !open);
                   setReportError(null);
                 }}
-                className="w-fit rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
+                className="sl-btn w-fit"
               >
                 Rapportera länk
               </button>
@@ -322,7 +303,7 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
                           ),
                         )
                     }
-                    className="rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
+                    className="sl-btn"
                   >
                     Dölj länk
                   </button>
@@ -344,14 +325,14 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
                               ),
                             )
                         }
-                        className="rounded-md bg-zinc-900 px-3 py-2 text-sm text-white dark:bg-zinc-100 dark:text-zinc-900"
+                        className="sl-btn-primary"
                       >
                         Bekräfta borttagning
                       </button>
                       <button
                         type="button"
                         onClick={() => setConfirmDeleteLink(false)}
-                        className="rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
+                        className="sl-btn"
                       >
                         Avbryt
                       </button>
@@ -360,7 +341,7 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
                     <button
                       type="button"
                       onClick={() => setConfirmDeleteLink(true)}
-                      className="rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
+                      className="sl-btn"
                     >
                       Ta bort länk
                     </button>
@@ -396,15 +377,15 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
                       value={reason}
                       onChange={(event) => setReason(event.target.value)}
                       rows={2}
-                      className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
+                      className="sl-input"
                     />
                   </label>
                   {reportError ? (
-                    <p className="text-sm text-red-700 dark:text-red-400">{reportError}</p>
+                    <p className="text-sm sl-error">{reportError}</p>
                   ) : null}
                   <button
                     type="submit"
-                    className="w-fit rounded-md bg-zinc-900 px-3 py-2 text-sm text-white dark:bg-zinc-100 dark:text-zinc-900"
+                    className="sl-btn-primary w-fit"
                   >
                     Skicka rapport
                   </button>
@@ -418,7 +399,7 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
             <section className="flex flex-col gap-4">
               <h2 className="text-lg font-medium">Kommentarer</h2>
               {actionMessage ? (
-                <p className="text-sm text-zinc-700 dark:text-zinc-300">
+                <p className="text-sm ">
                   {actionMessage}
                 </p>
               ) : null}
@@ -443,15 +424,15 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
                 linkId={linkId}
               />
               ) : signedIn ? (
-                <p className="text-sm text-zinc-600 dark:text-zinc-400">
+                <p className="text-sm sl-muted">
                   Du kan läsa den här länken, men inte rösta eller kommentera.
                 </p>
               ) : null}
 
               {comments.length === 0 ? (
-                <p className="text-sm text-zinc-600 dark:text-zinc-400">
-                  Inga kommentarer ännu.
-                </p>
+                <EmptyView title="Inga kommentarer ännu.">
+                  Bli först med att skriva en kommentar.
+                </EmptyView>
               ) : (
                 <ul className="flex flex-col gap-3">
                   {comments.map((comment) => (
@@ -461,6 +442,7 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
                       username={profiles[comment.user_id]?.username ?? "okänd"}
                       displayName={profiles[comment.user_id]?.display_name ?? ""}
                       signedIn={signedIn}
+                      canWrite={canWrite}
                       canDelete={userId === comment.user_id}
                       isAdmin={isAdmin}
                       onHidden={() => reload()}
@@ -484,7 +466,7 @@ export function LinkDetailApp({ linkId }: { linkId: string }) {
       )}
 
       {!configured ? null : session.status === "signed-out" ? (
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        <p className="text-sm sl-muted">
           Logga in för att rösta eller kommentera.
         </p>
       ) : null}
@@ -546,9 +528,9 @@ function CommentForm({
   }
 
   return (
-    <section className="flex flex-col gap-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
+    <section className="flex flex-col gap-3 sl-card p-4">
       {!signedIn && sessionReady ? (
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        <p className="text-sm sl-muted">
           Logga in för att kommentera.
         </p>
       ) : null}
@@ -562,18 +544,18 @@ function CommentForm({
             value={body}
             onChange={(event) => setBody(event.target.value)}
             rows={3}
-            className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
+            className="sl-input"
           />
         </label>
         <button
           type="submit"
           disabled={pending || !sessionReady}
-          className="w-fit rounded-md bg-zinc-900 px-3 py-2 text-sm text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
+          className="sl-btn-primary w-fit"
         >
           {pending ? "Skickar…" : "Kommentera"}
         </button>
         {formError ? (
-          <p className="text-sm text-red-700 dark:text-red-400">{formError}</p>
+          <p className="text-sm sl-error">{formError}</p>
         ) : null}
       </form>
     </section>
@@ -585,6 +567,7 @@ function CommentItem({
   username,
   displayName,
   signedIn,
+  canWrite,
   canDelete,
   isAdmin,
   onDeleted,
@@ -595,6 +578,7 @@ function CommentItem({
   username: string;
   displayName: string;
   signedIn: boolean;
+  canWrite: boolean;
   canDelete: boolean;
   isAdmin: boolean;
   onDeleted: () => void;
@@ -630,19 +614,20 @@ function CommentItem({
   }
 
   return (
-    <li className="flex flex-col gap-2 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
-      <p className="text-sm text-zinc-600 dark:text-zinc-400">
+    <li className="flex flex-col gap-2 sl-card p-4">
+      <p className="text-sm sl-muted">
         <UsernameLink username={username} displayName={displayName} /> ·{" "}
-        {formatDate(comment.created_at)}
+        <time dateTime={comment.created_at}>{formatRelativeTime(comment.created_at)}</time>
       </p>
       {comment.hidden_at ? (
-        <p className="w-fit rounded-md border border-amber-400 bg-amber-50 px-2 py-1 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
+        <p className="w-fit rounded-[var(--radius-md)] border border-[var(--warning)] bg-[var(--warning-bg)] px-2 py-1 text-sm text-[var(--warning)]">
           Dold kommentar. Vanliga användare kan inte se den.
         </p>
       ) : null}
       <p className="whitespace-pre-wrap break-words text-sm leading-6">
         {comment.body}
       </p>
+      {showCommentReport(canWrite) ? (
       <button
         type="button"
         onClick={() => {
@@ -653,11 +638,12 @@ function CommentItem({
           setReportOpen((open) => !open);
           setReportError(null);
         }}
-        className="w-fit rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
+        className="sl-btn w-fit"
       >
         Rapportera
       </button>
-      {reportOpen ? (
+      ) : null}
+      {reportOpen && showCommentReport(canWrite) ? (
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -686,22 +672,22 @@ function CommentItem({
               value={reason}
               onChange={(event) => setReason(event.target.value)}
               rows={2}
-              className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
+              className="sl-input"
             />
           </label>
           {reportError ? (
-            <p className="text-sm text-red-700 dark:text-red-400">{reportError}</p>
+            <p className="text-sm sl-error">{reportError}</p>
           ) : null}
           <button
             type="submit"
-            className="w-fit rounded-md bg-zinc-900 px-3 py-2 text-sm text-white dark:bg-zinc-100 dark:text-zinc-900"
+            className="sl-btn-primary w-fit"
           >
             Skicka rapport
           </button>
         </form>
       ) : null}
       {reportMessage ? (
-        <p className="text-sm text-zinc-700 dark:text-zinc-300">{reportMessage}</p>
+        <p className="text-sm ">{reportMessage}</p>
       ) : null}
       {canDelete ? (
         confirmDelete ? (
@@ -710,7 +696,7 @@ function CommentItem({
               type="button"
               disabled={pending}
               onClick={() => void onDelete()}
-              className="rounded-md bg-zinc-900 px-3 py-2 text-sm text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
+              className="sl-btn-primary"
             >
               {pending ? "Tar bort…" : "Bekräfta borttagning"}
             </button>
@@ -718,7 +704,7 @@ function CommentItem({
               type="button"
               disabled={pending}
               onClick={() => setConfirmDelete(false)}
-              className="rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
+              className="sl-btn"
             >
               Avbryt
             </button>
@@ -727,7 +713,7 @@ function CommentItem({
           <button
             type="button"
             onClick={() => setConfirmDelete(true)}
-            className="w-fit rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
+            className="sl-btn w-fit"
           >
             Ta bort
           </button>
@@ -744,7 +730,7 @@ function CommentItem({
                   setError(swedishError(caught, "Kunde inte dölja kommentaren.")),
                 )
             }
-            className="rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
+            className="sl-btn"
           >
             Dölj kommentar
           </button>
@@ -761,14 +747,14 @@ function CommentItem({
                       ),
                     )
                 }
-                className="rounded-md bg-zinc-900 px-3 py-2 text-sm text-white dark:bg-zinc-100 dark:text-zinc-900"
+                className="sl-btn-primary"
               >
                 Bekräfta borttagning
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmAdminDelete(false)}
-                className="rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
+                className="sl-btn"
               >
                 Avbryt
               </button>
@@ -777,7 +763,7 @@ function CommentItem({
             <button
               type="button"
               onClick={() => setConfirmAdminDelete(true)}
-              className="rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
+              className="sl-btn"
             >
               Ta bort som admin
             </button>
@@ -785,7 +771,7 @@ function CommentItem({
         </div>
       ) : null}
       {error ? (
-        <p className="text-sm text-red-700 dark:text-red-400">{error}</p>
+        <p className="text-sm sl-error">{error}</p>
       ) : null}
     </li>
   );

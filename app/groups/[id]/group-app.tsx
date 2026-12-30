@@ -3,15 +3,16 @@
 import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AuthPanel } from "../../auth-panel";
-import { SiteNav } from "../../site-nav";
+import { Favicon } from "../../favicon";
+import { EmptyView, ErrorView, FeedSkeleton } from "../../status-views";
+import { FormatPicker, TopicPicker } from "../../tag-picker";
 import { UsernameLink } from "../../username-link";
 import { useSession } from "../../use-session";
 import { SeenToggle } from "../../seen-toggle";
 import { VoteButtons } from "../../vote-buttons";
 import { commentCountLabel, loadCommentCounts } from "@/lib/comments";
 import { swedishError } from "@/lib/errors";
-import { formatDate } from "@/lib/format-date";
+import { formatRelativeTime } from "@/lib/format-date";
 import { loadOwnVotes, loadProfileNames, type ProfileName } from "@/lib/feed-data";
 import {
   addGroupMember,
@@ -26,8 +27,8 @@ import {
 import type { ListedLink } from "@/lib/links";
 import { deleteOwnLink } from "@/lib/links";
 import { listOwnSeenIds, postLink } from "@/lib/moderation";
-import { FORMAT_TAGS, TOPIC_TAGS, tagLabel, visiblePredefinedTags } from "@/lib/tags";
-import { displayHost, safeExternalUrl } from "@/lib/safe-url";
+import { tagLabel, visiblePredefinedTags } from "@/lib/tags";
+import { safeExternalUrl } from "@/lib/safe-url";
 import { getBrowserSupabaseClient } from "@/lib/supabase";
 import {
   validateLinkForm,
@@ -38,6 +39,7 @@ import {
 import { type VoteValue } from "@/lib/vote";
 
 function promptSignIn(message: string) {
+  window.dispatchEvent(new Event("sharelinks-open-auth"));
   const target = document.getElementById("logga-in");
   target?.scrollIntoView({ behavior: "smooth", block: "center" });
   const email = target?.querySelector("input");
@@ -156,53 +158,36 @@ export function GroupApp({ groupId }: { groupId: string }) {
   }
 
   return (
-    <div className="mx-auto flex min-h-screen w-full max-w-3xl flex-col gap-8 px-4 py-8 sm:px-6 sm:py-12">
-      <header className="flex flex-col gap-4 border-b border-zinc-200 pb-6 dark:border-zinc-800 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex flex-col gap-2">
-          <SiteNav />
-          <h1 className="text-3xl font-semibold tracking-tight">
-            {group ? group.name : "Grupp"}
-          </h1>
-          <p className="max-w-xl text-zinc-600 dark:text-zinc-400">
-            Gruppens länkar, röster och kommentarer syns bara för medlemmar.
-          </p>
-        </div>
-        <AuthPanel session={session} />
+    <div className="sl-shell">
+      <header className="flex flex-col gap-2">
+        <h1 className="text-3xl font-semibold tracking-tight">
+          {group ? group.name : "Grupp"}
+        </h1>
+        <p className="max-w-xl sl-muted">
+          Gruppens länkar, röster och kommentarer syns bara för medlemmar.
+        </p>
       </header>
 
       {session.status === "unconfigured" ? (
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        <p className="text-sm sl-muted">
           Lägg till Supabase-URL och anon-nyckel för att visa gruppen.
         </p>
       ) : null}
 
       {configured && session.status === "signed-out" ? (
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        <p className="text-sm sl-muted">
           Logga in för att se gruppen.
         </p>
       ) : null}
 
-      {configured && loading ? (
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">Laddar grupp…</p>
-      ) : null}
+      {configured && loading ? <FeedSkeleton label="Laddar grupp…" /> : null}
 
-      {error ? (
-        <div className="flex flex-col gap-2">
-          <p className="text-sm text-red-700 dark:text-red-400">{error}</p>
-          <button
-            type="button"
-            onClick={() => reload()}
-            className="w-fit rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
-          >
-            Försök igen
-          </button>
-        </div>
-      ) : null}
+      {error ? <ErrorView message={error} onRetry={() => reload()} /> : null}
 
       {missing && !loading ? (
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          Gruppen finns inte eller så är du inte medlem.
-        </p>
+        <EmptyView title="Gruppen finns inte eller så är du inte medlem.">
+          Be gruppägaren lägga till dig om du ska ha åtkomst.
+        </EmptyView>
       ) : null}
 
       {group && !loading ? (
@@ -233,7 +218,7 @@ export function GroupApp({ groupId }: { groupId: string }) {
           {isMember ? (
             <GroupPostForm groupId={group.id} onPosted={() => reload()} />
           ) : (
-            <p className="text-sm text-zinc-600 dark:text-zinc-400">
+            <p className="text-sm sl-muted">
               Du kan läsa gruppen som administratör, men inte publicera här.
             </p>
           )}
@@ -241,14 +226,14 @@ export function GroupApp({ groupId }: { groupId: string }) {
           <section className="flex flex-col gap-4">
             <h2 className="text-lg font-medium">Gruppflöde</h2>
             {actionMessage ? (
-              <p className="text-sm text-zinc-700 dark:text-zinc-300">
+              <p className="text-sm ">
                 {actionMessage}
               </p>
             ) : null}
             {links.length === 0 ? (
-              <p className="text-sm text-zinc-600 dark:text-zinc-400">
-                Inga länkar i gruppen ännu.
-              </p>
+              <EmptyView title="Inga länkar i gruppen ännu.">
+                Dela den första länken med gruppen.
+              </EmptyView>
             ) : (
               <ul className="flex flex-col gap-4">
                 {links.map((link) => (
@@ -346,7 +331,7 @@ function MemberAdmin({
   }
 
   return (
-    <section className="flex flex-col gap-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
+    <section className="flex flex-col gap-3 sl-card p-4">
       <h2 className="text-lg font-medium">Medlemmar</h2>
       <ul className="flex flex-col gap-2 text-sm">
         {members.map((member) => (
@@ -359,12 +344,12 @@ function MemberAdmin({
               displayName={member.display_name}
             />
             {member.user_id === ownerId ? (
-              <span className="text-zinc-600 dark:text-zinc-400">Ägare</span>
+              <span className="sl-muted">Ägare</span>
             ) : (
               <button
                 type="button"
                 onClick={() => void onRemove(member.username)}
-                className="rounded-md border border-zinc-300 px-3 py-1 text-sm dark:border-zinc-700"
+                className="sl-btn"
               >
                 Ta bort
               </button>
@@ -379,18 +364,18 @@ function MemberAdmin({
             type="text"
             value={username}
             onChange={(event) => setUsername(event.target.value)}
-            className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
+            className="sl-input"
           />
         </label>
         <button
           type="submit"
           disabled={pending}
-          className="w-fit rounded-md bg-zinc-900 px-3 py-2 text-sm text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
+          className="sl-btn-primary w-fit"
         >
           {pending ? "Lägger till…" : "Lägg till"}
         </button>
         {formError ? (
-          <p className="text-sm text-red-700 dark:text-red-400">{formError}</p>
+          <p className="text-sm sl-error">{formError}</p>
         ) : null}
       </form>
     </section>
@@ -451,7 +436,7 @@ function GroupPostForm({
   }
 
   return (
-    <section className="flex flex-col gap-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
+    <section className="flex flex-col gap-3 sl-card p-4">
       <h2 className="text-lg font-medium">Dela en länk i gruppen</h2>
       <form onSubmit={(event) => void onSubmit(event)} className="flex flex-col gap-3">
         <label className="flex flex-col gap-1 text-sm">
@@ -461,10 +446,10 @@ function GroupPostForm({
             inputMode="url"
             value={url}
             onChange={(event) => setUrl(event.target.value)}
-            className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
+            className="sl-input"
           />
           {errors.url ? (
-            <span className="text-red-700 dark:text-red-400">{errors.url}</span>
+            <span className="sl-error">{errors.url}</span>
           ) : null}
         </label>
         <label className="flex flex-col gap-1 text-sm">
@@ -473,10 +458,10 @@ function GroupPostForm({
             type="text"
             value={title}
             onChange={(event) => setTitle(event.target.value)}
-            className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
+            className="sl-input"
           />
           {errors.title ? (
-            <span className="text-red-700 dark:text-red-400">{errors.title}</span>
+            <span className="sl-error">{errors.title}</span>
           ) : null}
         </label>
         <label className="flex flex-col gap-1 text-sm">
@@ -485,59 +470,23 @@ function GroupPostForm({
             value={description}
             onChange={(event) => setDescription(event.target.value)}
             rows={3}
-            className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
+            className="sl-input"
           />
         </label>
-        <label className="flex flex-col gap-1 text-sm">
-          Ämne
-          <select
-            value={topic}
-            onChange={(event) => setTopic(event.target.value)}
-            className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
-          >
-            <option value="">Välj ämne</option>
-            {TOPIC_TAGS.map((item) => (
-              <option key={item.slug} value={item.slug}>
-                {item.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <fieldset className="flex flex-col gap-2 text-sm">
-          <legend>Format (högst två)</legend>
-          {FORMAT_TAGS.map((item) => (
-            <label key={item.slug} className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={formats.includes(item.slug)}
-                onChange={(event) => {
-                  setFormats((current) => {
-                    if (event.target.checked) {
-                      if (current.length >= 2) {
-                        return current;
-                      }
-                      return [...current, item.slug];
-                    }
-                    return current.filter((slug) => slug !== item.slug);
-                  });
-                }}
-              />
-              {item.label}
-            </label>
-          ))}
-        </fieldset>
+        <TopicPicker topic={topic} onChange={setTopic} />
+        <FormatPicker formats={formats} onChange={setFormats} />
         {tagError ? (
-          <span className="text-sm text-red-700 dark:text-red-400">{tagError}</span>
+          <span className="text-sm sl-error">{tagError}</span>
         ) : null}
         <button
           type="submit"
           disabled={pending}
-          className="w-fit rounded-md bg-zinc-900 px-3 py-2 text-sm text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
+          className="sl-btn-primary w-fit"
         >
           {pending ? "Publicerar…" : "Publicera i gruppen"}
         </button>
         {formError ? (
-          <p className="text-sm text-red-700 dark:text-red-400">{formError}</p>
+          <p className="text-sm sl-error">{formError}</p>
         ) : null}
       </form>
     </section>
@@ -593,7 +542,7 @@ function GroupLinkCard({
   }
 
   return (
-    <li className="flex flex-col gap-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800 sm:flex-row">
+    <li className="flex flex-col gap-3 sl-card p-4 sm:flex-row">
       {canWrite ? (
         <VoteButtons
           linkId={link.id}
@@ -605,9 +554,10 @@ function GroupLinkCard({
           onOwnVote={onOwnVote}
         />
       ) : (
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">{link.score}</p>
+        <p className="text-sm sl-muted">{link.score}</p>
       )}
       <div className="flex min-w-0 flex-1 flex-col gap-2">
+      <Favicon url={link.url} />
       {href ? (
         <a
           href={href}
@@ -620,17 +570,14 @@ function GroupLinkCard({
       ) : (
         <p className="break-words text-lg font-medium">{link.title}</p>
       )}
-      <p className="break-all text-sm text-zinc-600 dark:text-zinc-400">
-        {href ? displayHost(href) : link.url}
-      </p>
       {link.description ? (
         <p className="whitespace-pre-wrap break-words text-sm leading-6">
           {link.description}
         </p>
       ) : null}
-      <p className="text-sm text-zinc-600 dark:text-zinc-400">
+      <p className="text-sm sl-muted">
         <UsernameLink username={username} displayName={displayName} /> ·{" "}
-        {formatDate(link.created_at)}
+        <time dateTime={link.created_at}>{formatRelativeTime(link.created_at)}</time>
       </p>
       <p className="text-sm">
         <Link
@@ -645,7 +592,7 @@ function GroupLinkCard({
           {visiblePredefinedTags(link.tags).map((item) => (
             <span
               key={item.slug}
-              className="min-h-8 rounded-full border border-zinc-300 px-3 py-1 text-xs dark:border-zinc-700"
+              className="sl-chip"
             >
               {tagLabel(item.slug)}
             </span>
@@ -669,7 +616,7 @@ function GroupLinkCard({
               type="button"
               disabled={pending}
               onClick={() => void onDelete()}
-              className="rounded-md bg-zinc-900 px-3 py-2 text-sm text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
+              className="sl-btn-primary"
             >
               {pending ? "Tar bort…" : "Bekräfta borttagning"}
             </button>
@@ -677,7 +624,7 @@ function GroupLinkCard({
               type="button"
               disabled={pending}
               onClick={() => setConfirmDelete(false)}
-              className="rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
+              className="sl-btn"
             >
               Avbryt
             </button>
@@ -686,14 +633,14 @@ function GroupLinkCard({
           <button
             type="button"
             onClick={() => setConfirmDelete(true)}
-            className="w-fit rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
+            className="sl-btn w-fit"
           >
             Ta bort
           </button>
         )
       ) : null}
       {message ? (
-        <p className="text-sm text-zinc-700 dark:text-zinc-300">{message}</p>
+        <p className="text-sm ">{message}</p>
       ) : null}
       </div>
     </li>
@@ -726,7 +673,7 @@ function DeleteGroupButton({ groupId }: { groupId: string }) {
             type="button"
             disabled={pending}
             onClick={() => void onDelete()}
-            className="rounded-md bg-zinc-900 px-3 py-2 text-sm text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
+            className="sl-btn-primary"
           >
             {pending ? "Tar bort…" : "Bekräfta borttagning av gruppen"}
           </button>
@@ -734,7 +681,7 @@ function DeleteGroupButton({ groupId }: { groupId: string }) {
             type="button"
             disabled={pending}
             onClick={() => setConfirm(false)}
-            className="rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
+            className="sl-btn"
           >
             Avbryt
           </button>
@@ -743,13 +690,13 @@ function DeleteGroupButton({ groupId }: { groupId: string }) {
         <button
           type="button"
           onClick={() => setConfirm(true)}
-          className="w-fit rounded-md border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
+          className="sl-btn w-fit"
         >
           Ta bort gruppen
         </button>
       )}
       {error ? (
-        <p className="text-sm text-red-700 dark:text-red-400">{error}</p>
+        <p className="text-sm sl-error">{error}</p>
       ) : null}
     </section>
   );

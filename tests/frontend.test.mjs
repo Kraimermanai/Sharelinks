@@ -9,7 +9,16 @@ import {
   shouldApplyTagFilter,
 } from "../lib/feed.ts";
 import { profilePath } from "../lib/profile-path.ts";
-import { safeExternalUrl } from "../lib/safe-url.ts";
+import {
+  faviconDomain,
+  faviconFallbackLetter,
+  faviconSrc,
+  safeExternalUrl,
+} from "../lib/safe-url.ts";
+import { formatRelativeTime } from "../lib/format-date.ts";
+import { isMockMode } from "../lib/mock-mode.ts";
+import { resolveTheme, themeToggleLabel } from "../lib/theme.ts";
+import { seenToggleLabel, showCommentReport } from "../lib/ui-copy.ts";
 import {
   parseTagInput,
   validateCommentBody,
@@ -357,5 +366,45 @@ describe("profile helpers", () => {
       visiblePredefinedTags(["nyheter", "sverige", "artikel"]).map((tag) => tag.slug),
       ["nyheter", "artikel"],
     );
+  });
+});
+
+describe("design B helpers", () => {
+  test("derives a favicon URL only from a safe http(s) domain", () => {
+    assert.equal(faviconDomain("https://Example.COM/artikel"), "example.com");
+    assert.equal(
+      faviconSrc("https://sv.wikipedia.org/wiki/Tillgänglighet"),
+      "https://sv.wikipedia.org/favicon.ico",
+    );
+    assert.equal(faviconSrc("javascript:alert(1)"), null);
+    assert.equal(faviconSrc("https://user:pass@example.com/"), null);
+    assert.equal(faviconFallbackLetter("https://github.com/"), "G");
+    assert.equal(faviconFallbackLetter("not-a-url"), "?");
+  });
+
+  test("formats relative time in Swedish", () => {
+    const now = Date.parse("2026-12-30T12:00:00Z");
+    assert.equal(formatRelativeTime("2026-12-30T11:59:40Z", now), "nyss");
+    assert.equal(formatRelativeTime("2026-12-30T11:00:00Z", now), "1 timme sedan");
+    assert.equal(formatRelativeTime("2026-12-29T12:00:00Z", now), "i går");
+    assert.equal(formatRelativeTime("2026-12-27T12:00:00Z", now), "3 dagar sedan");
+  });
+
+  test("describes the seen click and gates comment reports", () => {
+    assert.equal(seenToggleLabel(false), "Markera som sedd");
+    assert.equal(seenToggleLabel(true), "Markera som osedd");
+    assert.equal(showCommentReport(true), true);
+    assert.equal(showCommentReport(false), false);
+  });
+
+  test("defaults to dark theme and labels the toggle in Swedish", () => {
+    assert.equal(resolveTheme(null), "dark");
+    assert.equal(resolveTheme("light"), "light");
+    assert.equal(themeToggleLabel("dark"), "Byt till ljust läge");
+    assert.equal(themeToggleLabel("light"), "Byt till mörkt läge");
+  });
+
+  test("keeps mock mode off unless the dev flag is set", () => {
+    assert.equal(isMockMode(), false);
   });
 });

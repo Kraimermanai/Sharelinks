@@ -19,7 +19,7 @@ export function UsernameLink({
   return (
     <Link
       href={profilePath(handle)}
-      className={className ?? "underline-offset-2 hover:underline"}
+      className={className ?? "font-medium text-[var(--accent)] underline-offset-2 hover:underline"}
     >
       {label}
     </Link>

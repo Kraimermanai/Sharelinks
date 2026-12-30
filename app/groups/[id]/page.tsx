@@ -18,9 +18,9 @@ export default function GroupPage({
   return (
     <Suspense
       fallback={
-        <p className="mx-auto max-w-3xl px-4 py-8 text-sm text-zinc-600 dark:text-zinc-400">
-          Laddar grupp…
-        </p>
+        <div className="sl-shell">
+          <p className="text-sm sl-muted">Laddar grupp…</p>
+        </div>
       }
     >
       <GroupDetail params={params} />

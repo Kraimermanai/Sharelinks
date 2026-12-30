@@ -2,8 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
-import { AuthPanel } from "../auth-panel";
-import { SiteNav } from "../site-nav";
+import { EmptyView, ErrorView, FeedSkeleton } from "../status-views";
 import { useSession } from "../use-session";
 import { swedishError } from "@/lib/errors";
 import { createGroup, listOwnGroups, type ShareGroup } from "@/lib/groups";
@@ -87,33 +86,29 @@ export function GroupsApp() {
   }
 
   return (
-    <div className="mx-auto flex min-h-screen w-full max-w-3xl flex-col gap-8 px-4 py-8 sm:px-6 sm:py-12">
-      <header className="flex flex-col gap-4 border-b border-zinc-200 pb-6 dark:border-zinc-800 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex flex-col gap-2">
-          <SiteNav />
-          <h1 className="text-3xl font-semibold tracking-tight">Grupper</h1>
-          <p className="max-w-xl text-zinc-600 dark:text-zinc-400">
-            Privata grupper syns bara för medlemmar. Namn visas som vanlig text.
-          </p>
-        </div>
-        <AuthPanel session={session} />
+    <div className="sl-shell">
+      <header className="flex flex-col gap-2">
+        <h1 className="text-3xl font-semibold tracking-tight">Grupper</h1>
+        <p className="max-w-xl sl-muted">
+          Privata grupper syns bara för medlemmar. Namn visas som vanlig text.
+        </p>
       </header>
 
       {session.status === "unconfigured" ? (
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        <p className="text-sm sl-muted">
           Lägg till Supabase-URL och anon-nyckel för att visa grupper.
         </p>
       ) : null}
 
       {configured && session.status === "signed-out" ? (
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        <p className="text-sm sl-muted">
           Logga in för att skapa grupper och se grupper du är med i.
         </p>
       ) : null}
 
       {configured && signedIn ? (
         <>
-          <section className="flex flex-col gap-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
+          <section className="flex flex-col gap-3 sl-card p-4">
             <h2 className="text-lg font-medium">Skapa en grupp</h2>
             <form
               onSubmit={(event) => void onCreate(event)}
@@ -125,40 +120,34 @@ export function GroupsApp() {
                   type="text"
                   value={name}
                   onChange={(event) => setName(event.target.value)}
-                  className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
+                  className="sl-input"
                 />
               </label>
               <button
                 type="submit"
                 disabled={pending}
-                className="w-fit rounded-md bg-zinc-900 px-3 py-2 text-sm text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
+                className="sl-btn-primary w-fit"
               >
                 {pending ? "Skapar…" : "Skapa grupp"}
               </button>
               {formError ? (
-                <p className="text-sm text-red-700 dark:text-red-400">{formError}</p>
+                <p className="text-sm sl-error">{formError}</p>
               ) : null}
             </form>
           </section>
 
-          {loading ? (
-            <p className="text-sm text-zinc-600 dark:text-zinc-400">
-              Laddar grupper…
-            </p>
-          ) : null}
-          {error ? (
-            <p className="text-sm text-red-700 dark:text-red-400">{error}</p>
-          ) : null}
+          {loading ? <FeedSkeleton label="Laddar grupper…" /> : null}
+          {error ? <ErrorView message={error} /> : null}
           {!loading && !error && groups.length === 0 ? (
-            <p className="text-sm text-zinc-600 dark:text-zinc-400">
-              Du är inte med i någon grupp ännu.
-            </p>
+            <EmptyView title="Du är inte med i någon grupp ännu.">
+              Skapa en grupp för att dela länkar privat.
+            </EmptyView>
           ) : null}
           <ul className="flex flex-col gap-3">
             {groups.map((group) => (
               <li
                 key={group.id}
-                className="rounded-lg border border-zinc-200 p-4 dark:border-zinc-800"
+                className="sl-card p-4"
               >
                 <Link
                   href={`/groups/${group.id}`}

@@ -69,12 +69,12 @@ export function AuthPanel({ session }: { session: SessionState }) {
   }
 
   if (session.status === "loading") {
-    return <p className="text-sm text-zinc-600 dark:text-zinc-400">Laddar…</p>;
+    return <p className="text-sm sl-muted">Laddar…</p>;
   }
 
   if (session.status === "unconfigured") {
     return (
-      <p className="text-sm text-zinc-600 dark:text-zinc-400">
+      <p className="text-sm sl-muted">
         Lägg till Supabase-URL och anon-nyckel för att aktivera inloggning med
         Google eller magisk länk.
       </p>
@@ -83,8 +83,8 @@ export function AuthPanel({ session }: { session: SessionState }) {
 
   if (session.status === "signed-in") {
     return (
-      <div className="flex flex-col gap-2 sm:items-end">
-        <p className="text-sm text-zinc-700 dark:text-zinc-300">
+      <div className="flex flex-col gap-2">
+        <p className="text-sm">
           Inloggad som{" "}
           <UsernameLink
             username={session.username ?? "okänd användare"}
@@ -96,31 +96,26 @@ export function AuthPanel({ session }: { session: SessionState }) {
           type="button"
           onClick={() => void onSignOut()}
           disabled={pending}
-          className="w-fit rounded-md bg-zinc-900 px-3 py-2 text-sm text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
+          className="sl-btn-primary w-fit"
         >
           Logga ut
         </button>
-        {message ? (
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">{message}</p>
-        ) : null}
+        {message ? <p className="text-sm sl-muted">{message}</p> : null}
       </div>
     );
   }
 
   return (
-    <div
-      id="logga-in"
-      className="flex w-full flex-col gap-3 sm:max-w-xs"
-    >
+    <div className="flex w-full flex-col gap-3">
       <button
         type="button"
         onClick={() => void onGoogleSignIn()}
         disabled={pending}
-        className="w-fit rounded-md border border-zinc-300 px-3 py-2 text-sm disabled:opacity-60 dark:border-zinc-700"
+        className="sl-btn w-fit"
       >
         Logga in med Google
       </button>
-      <p className="text-sm text-zinc-600 dark:text-zinc-400">eller</p>
+      <p className="text-sm sl-muted">eller</p>
       <form
         onSubmit={(event) => void onSubmit(event)}
         className="flex w-full flex-col gap-3"
@@ -132,20 +127,14 @@ export function AuthPanel({ session }: { session: SessionState }) {
             required
             value={email}
             onChange={(event) => setEmail(event.target.value)}
-            className="rounded-md border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
+            className="sl-input"
           />
         </label>
-        <button
-          type="submit"
-          disabled={pending}
-          className="w-fit rounded-md bg-zinc-900 px-3 py-2 text-sm text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
-        >
+        <button type="submit" disabled={pending} className="sl-btn-primary w-fit">
           Skicka magisk länk
         </button>
       </form>
-      {message ? (
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">{message}</p>
-      ) : null}
+      {message ? <p className="text-sm sl-muted">{message}</p> : null}
     </div>
   );
 }
