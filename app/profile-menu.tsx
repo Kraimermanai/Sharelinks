@@ -64,7 +64,7 @@ export function ProfileMenu({
             Administration
           </Link>
         ) : null}
-        <div className="px-1 py-1">
+        <div className="px-1 py-1" onClick={onSelect}>
           <ThemeToggle />
         </div>
         <button

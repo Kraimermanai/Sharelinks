@@ -140,7 +140,7 @@ export function GroupsApp() {
           {error ? <ErrorView message={error} /> : null}
           {!loading && !error && groups.length === 0 ? (
             <EmptyView title="Du är inte med i någon grupp ännu.">
-              Skapa en grupp för att dela länkar privat.
+              Skapa en grupp för privata länkar.
             </EmptyView>
           ) : null}
           <ul className="flex flex-col gap-3">

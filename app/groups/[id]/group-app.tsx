@@ -10,6 +10,7 @@ import { FormatPicker, TopicPicker } from "../../tag-picker";
 import { UsernameLink } from "../../username-link";
 import { useSession } from "../../use-session";
 import { SeenToggle } from "../../seen-toggle";
+import { openLoginBox } from "../../open-login";
 import { VoteButtons } from "../../vote-buttons";
 import { commentCountLabel, loadCommentCounts } from "@/lib/comments";
 import { swedishError } from "@/lib/errors";
@@ -51,13 +52,7 @@ import {
 import { type VoteValue } from "@/lib/vote";
 
 function promptSignIn(message: string) {
-  window.dispatchEvent(new Event("sharelinks-open-auth"));
-  const target = document.getElementById("logga-in");
-  target?.scrollIntoView({ behavior: "smooth", block: "center" });
-  const email = target?.querySelector("input");
-  if (email instanceof HTMLInputElement) {
-    email.focus();
-  }
+  openLoginBox();
   return message;
 }
 
@@ -251,7 +246,7 @@ export function GroupApp({ groupId }: { groupId: string }) {
             ) : null}
             {links.length === 0 ? (
               <EmptyView title="Inga länkar i gruppen ännu.">
-                Dela den första länken med gruppen.
+                Skapa den första länken i gruppen.
               </EmptyView>
             ) : (
               <ul className="flex flex-col gap-4">
@@ -470,7 +465,7 @@ function GroupPostForm({
 
   return (
     <section className="flex flex-col gap-3 sl-card p-4">
-      <h2 className="text-lg font-medium">Dela en länk i gruppen</h2>
+      <h2 className="text-lg font-medium">Skapa länk i gruppen</h2>
       <form onSubmit={(event) => void onSubmit(event)} className="flex flex-col gap-3">
         <label className="flex flex-col gap-1 text-sm">
           URL

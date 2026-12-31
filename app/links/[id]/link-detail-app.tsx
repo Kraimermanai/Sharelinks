@@ -8,6 +8,7 @@ import { EmptyView, ErrorView, DetailSkeleton } from "../../status-views";
 import { UsernameLink } from "../../username-link";
 import { useSession } from "../../use-session";
 import { SeenToggle } from "../../seen-toggle";
+import { openLoginBox } from "../../open-login";
 import { VoteButtons } from "../../vote-buttons";
 import {
   createComment,
@@ -41,13 +42,7 @@ import { type VoteValue } from "@/lib/vote";
 type LoadedLink = NonNullable<Awaited<ReturnType<typeof loadLink>>>;
 
 function promptSignIn(message: string) {
-  window.dispatchEvent(new Event("sharelinks-open-auth"));
-  const target = document.getElementById("logga-in");
-  target?.scrollIntoView({ behavior: "smooth", block: "center" });
-  const email = target?.querySelector("input");
-  if (email instanceof HTMLInputElement) {
-    email.focus();
-  }
+  openLoginBox();
   return message;
 }
 

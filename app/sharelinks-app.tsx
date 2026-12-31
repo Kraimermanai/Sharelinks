@@ -17,6 +17,7 @@ import { EmptyView, ErrorView, FeedSkeleton } from "./status-views";
 import { FormatPicker, TopicPicker } from "./tag-picker";
 import { UsernameLink } from "./username-link";
 import { useSession } from "./use-session";
+import { openLoginBox } from "./open-login";
 import { StartLogin } from "./start-login";
 import { VoteButtons } from "./vote-buttons";
 import { commentCountLabel, loadCommentCounts } from "@/lib/comments";
@@ -72,7 +73,12 @@ import {
   validateSearch,
   type FieldErrors,
 } from "@/lib/validation";
-import { CREATE_LINK_HASH, CREATE_LINK_LABEL, isCreateLinkHash } from "@/lib/nav";
+import {
+  CREATE_LINK_HASH,
+  CREATE_LINK_LABEL,
+  isCreateLinkHash,
+  isLoginHash,
+} from "@/lib/nav";
 import { type VoteValue } from "@/lib/vote";
 
 const SORTS: { value: LinkSort; label: string }[] = [
@@ -82,13 +88,7 @@ const SORTS: { value: LinkSort; label: string }[] = [
 ];
 
 function promptSignIn(message: string) {
-  window.dispatchEvent(new Event("sharelinks-open-auth"));
-  const target = document.getElementById("logga-in");
-  target?.scrollIntoView({ behavior: "smooth", block: "center" });
-  const email = target?.querySelector("input");
-  if (email instanceof HTMLInputElement) {
-    email.focus();
-  }
+  openLoginBox();
   return message;
 }
 
@@ -139,6 +139,12 @@ export function ShareLinksApp() {
     }
     return () => window.removeEventListener("sharelinks-open-share", openShare);
   }, []);
+
+  useEffect(() => {
+    if (session.status === "signed-out" && isLoginHash(window.location.hash)) {
+      window.setTimeout(() => openLoginBox(), 0);
+    }
+  }, [session.status]);
 
   const hydrateExtras = useCallback(
     async (
@@ -668,7 +674,7 @@ function PostLinkForm({
             </label>
             {visibleGroups.length > 0 ? (
               <div className="flex flex-col gap-1">
-                <p>Dela även till grupper</p>
+                <p>Skapa även i grupper</p>
                 {visibleGroups.map((group) => (
                   <label key={group.id} className="flex items-center gap-2">
                     <input
@@ -688,7 +694,7 @@ function PostLinkForm({
               </div>
             ) : (
               <p className="sl-muted">
-                Skapa en grupp för att dela länkar privat.
+                Skapa en grupp för privata länkar.
               </p>
             )}
           </fieldset>

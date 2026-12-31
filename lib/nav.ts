@@ -2,7 +2,9 @@ export const CREATE_LINK_LABEL = "Skapa länk";
 export const CREATE_LINK_HASH = "skapa-lank";
 export const LEGACY_CREATE_LINK_HASH = "dela-lank";
 export const LOGIN_BOX_ID = "logga-in";
+export const LOGIN_HREF = `/#${LOGIN_BOX_ID}`;
 export const CREATE_LINK_SECTION_ID = CREATE_LINK_HASH;
+export const GROUP_CREATE_LINK_HEADING = "Skapa länk i gruppen";
 
 export const BOTTOM_NAV_LABELS = [
   "Flöde",
@@ -19,6 +21,22 @@ export function normalizeHash(hash: string): string {
 export function isCreateLinkHash(hash: string): boolean {
   const value = normalizeHash(hash);
   return value === CREATE_LINK_HASH || value === LEGACY_CREATE_LINK_HASH;
+}
+
+export function isLoginHash(hash: string): boolean {
+  return normalizeHash(hash) === LOGIN_BOX_ID;
+}
+
+export function headerAuthMode(
+  status: "loading" | "unconfigured" | "signed-out" | "signed-in",
+): "placeholder" | "signed-in" | "signed-out" {
+  if (status === "loading") {
+    return "placeholder";
+  }
+  if (status === "signed-in") {
+    return "signed-in";
+  }
+  return "signed-out";
 }
 
 export function isNavActive(pathname: string, href: string): boolean {

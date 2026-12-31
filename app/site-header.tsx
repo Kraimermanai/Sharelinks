@@ -6,14 +6,15 @@ import { usePathname, useRouter } from "next/navigation";
 import { currentUserIsAdmin } from "@/lib/moderation";
 import {
   CREATE_LINK_HASH,
-  LOGIN_BOX_ID,
+  LOGIN_HREF,
+  headerAuthMode,
   signedInAsText,
 } from "@/lib/nav";
 import { profilePath } from "@/lib/profile-path";
 import { getBrowserSupabaseClient } from "@/lib/supabase";
 import { validateSearch } from "@/lib/validation";
-import { AuthPanel } from "./auth-panel";
 import { BottomNav } from "./bottom-nav";
+import { openLoginBox } from "./open-login";
 import { CreateLinkButton } from "./create-link-button";
 import { DesktopNav } from "./desktop-nav";
 import { NavAvatar } from "./nav-avatar";
@@ -21,16 +22,6 @@ import { ProfileMenu } from "./profile-menu";
 import { ThemeToggle } from "./theme-toggle";
 import { useDismissableLayer } from "./use-dismissable-layer";
 import { useSession } from "./use-session";
-
-function openLoginBox() {
-  window.dispatchEvent(new Event("sharelinks-open-auth"));
-  const target = document.getElementById(LOGIN_BOX_ID);
-  target?.scrollIntoView({ behavior: "smooth", block: "center" });
-  const email = target?.querySelector("input");
-  if (email instanceof HTMLInputElement) {
-    email.focus();
-  }
-}
 
 export function SiteHeader() {
   const session = useSession();
@@ -52,7 +43,7 @@ export function SiteHeader() {
   const signedIn = session.status === "signed-in";
   const displayName = signedIn ? session.displayName : null;
   const avatar = signedIn ? session.avatar : null;
-  const showHeaderLogin = !signedIn && pathname !== "/";
+  const authMode = headerAuthMode(session.status);
   const profileOpen = profileMenuPath === pathname;
   const desktopMenuOpen = desktopMenuPath === pathname;
 
@@ -127,7 +118,7 @@ export function SiteHeader() {
         window.setTimeout(() => openLoginBox(), 0);
         return;
       }
-      router.push("/");
+      router.push(LOGIN_HREF);
       return;
     }
     if (pathname === "/") {
@@ -150,7 +141,7 @@ export function SiteHeader() {
       window.setTimeout(() => openLoginBox(), 0);
       return;
     }
-    router.push("/");
+    router.push(LOGIN_HREF);
   }, [pathname, router]);
 
   async function signOut() {
@@ -225,7 +216,12 @@ export function SiteHeader() {
               <div className="hidden md:block">
                 <CreateLinkButton onClick={goCreateLink} />
               </div>
-              {signedIn ? (
+              {authMode === "placeholder" ? (
+                <span
+                  className="inline-block h-11 w-11 rounded-full bg-[var(--bg-muted)]"
+                  aria-hidden="true"
+                />
+              ) : signedIn ? (
                 <div className="relative hidden md:block">
                   <button
                     ref={desktopTriggerRef}
@@ -264,23 +260,21 @@ export function SiteHeader() {
                 </div>
               ) : (
                 <>
-                  <div className="hidden md:block">
-                    <ThemeToggle />
-                  </div>
-                  <button
-                    type="button"
-                    className="sl-btn hidden md:inline-flex"
-                    onClick={goLogin}
+                  <ThemeToggle />
+                  <a
+                    href={LOGIN_HREF}
+                    className="sl-btn"
+                    onClick={(event) => {
+                      if (pathname === "/") {
+                        event.preventDefault();
+                        goLogin();
+                      }
+                    }}
                   >
                     Logga in
-                  </button>
+                  </a>
                 </>
               )}
-              {!signedIn ? (
-                <div className="md:hidden">
-                  <ThemeToggle />
-                </div>
-              ) : null}
             </div>
           </div>
 
@@ -304,21 +298,12 @@ export function SiteHeader() {
           {signOutError && !profileOpen && !desktopMenuOpen ? (
             <p className="sl-error">{signOutError}</p>
           ) : null}
-
-          {showHeaderLogin ? (
-            <div
-              id={pathname === "/" ? undefined : LOGIN_BOX_ID}
-              className="rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--bg-elevated)] p-3"
-            >
-              <AuthPanel session={session} />
-            </div>
-          ) : null}
         </div>
       </header>
 
       <BottomNav
         pathname={pathname}
-        signedIn={signedIn}
+        signedIn={authMode === "signed-in"}
         displayName={displayName}
         avatar={avatar}
         profileOpen={profileOpen}
@@ -326,7 +311,7 @@ export function SiteHeader() {
         profileButtonRef={profileTriggerRef}
         onCreateLink={goCreateLink}
         onProfile={() => {
-          if (!signedIn) {
+          if (authMode !== "signed-in") {
             goLogin();
             return;
           }

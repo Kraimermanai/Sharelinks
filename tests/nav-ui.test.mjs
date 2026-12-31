@@ -14,7 +14,10 @@ import {
   CREATE_LINK_LABEL,
   desktopNavLinks,
   displayInitials,
+  GROUP_CREATE_LINK_HEADING,
+  headerAuthMode,
   isNavActive,
+  LOGIN_HREF,
   mobileProfileActions,
   nextMenuOpen,
   shouldShowStartLogin,
@@ -141,6 +144,11 @@ describe("profile menu", () => {
     assert.equal(nextMenuOpen(true, { type: "select" }), false);
     assert.equal(nextMenuOpen(true, { type: "outside" }), false);
     assert.equal(nextMenuOpen(true, { type: "escape" }), false);
+    const menuSource = readFileSync(join(ROOT, "app/profile-menu.tsx"), "utf8");
+    assert.match(
+      menuSource,
+      /<div className="px-1 py-1" onClick=\{onSelect\}>\s*<ThemeToggle \/>/,
+    );
     const closed = render(
       createElement(ProfileMenu, {
         id: "profile-sheet",
@@ -211,6 +219,20 @@ describe("start page login", () => {
     const home = readFileSync(join(ROOT, "app/sharelinks-app.tsx"), "utf8");
     assert.match(home, /<StartLogin session=\{session\} \/>/);
   });
+
+  test("keeps the sticky header free of the login form and loading text", () => {
+    const header = readFileSync(join(ROOT, "app/site-header.tsx"), "utf8");
+    assert.doesNotMatch(header, /AuthPanel/);
+    assert.doesNotMatch(header, /showHeaderLogin/);
+    assert.doesNotMatch(header, /Laddar/);
+    assert.match(header, /href=\{LOGIN_HREF\}/);
+    assert.match(header, />\s*Logga in\s*</);
+    assert.match(header, /headerAuthMode/);
+    assert.equal(LOGIN_HREF, "/#logga-in");
+    assert.equal(headerAuthMode("loading"), "placeholder");
+    assert.equal(headerAuthMode("signed-out"), "signed-out");
+    assert.equal(headerAuthMode("signed-in"), "signed-in");
+  });
 });
 
 describe("create link copy", () => {
@@ -234,5 +256,27 @@ describe("create link copy", () => {
     assert.match(header, /CreateLinkButton/);
     assert.match(bottom, /CreateLinkButton/);
     assert.doesNotMatch(header, />Meny</);
+
+    const groupForm = readFileSync(
+      join(ROOT, "app/groups/[id]/group-app.tsx"),
+      "utf8",
+    );
+    assert.match(groupForm, new RegExp(GROUP_CREATE_LINK_HEADING));
+    assert.doesNotMatch(groupForm, /Dela en länk i gruppen/);
+
+    const createFlowLeftovers = [];
+    for (const file of [
+      join(ROOT, "app/sharelinks-app.tsx"),
+      join(ROOT, "app/groups/[id]/group-app.tsx"),
+      join(ROOT, "app/groups/groups-app.tsx"),
+      join(ROOT, "app/site-header.tsx"),
+      join(ROOT, "app/bottom-nav.tsx"),
+    ]) {
+      const text = readFileSync(file, "utf8");
+      if (/\bDela\b/.test(text) && !text.includes("Dela, tagga")) {
+        createFlowLeftovers.push(file);
+      }
+    }
+    assert.deepEqual(createFlowLeftovers, []);
   });
 });
