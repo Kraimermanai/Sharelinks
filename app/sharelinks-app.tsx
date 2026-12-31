@@ -17,6 +17,7 @@ import { EmptyView, ErrorView, FeedSkeleton } from "./status-views";
 import { FormatPicker, TopicPicker } from "./tag-picker";
 import { UsernameLink } from "./username-link";
 import { useSession } from "./use-session";
+import { StartLogin } from "./start-login";
 import { VoteButtons } from "./vote-buttons";
 import { commentCountLabel, loadCommentCounts } from "@/lib/comments";
 import { swedishError } from "@/lib/errors";
@@ -71,6 +72,7 @@ import {
   validateSearch,
   type FieldErrors,
 } from "@/lib/validation";
+import { CREATE_LINK_HASH, CREATE_LINK_LABEL, isCreateLinkHash } from "@/lib/nav";
 import { type VoteValue } from "@/lib/vote";
 
 const SORTS: { value: LinkSort; label: string }[] = [
@@ -115,7 +117,8 @@ export function ShareLinksApp() {
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [shareOpen, setShareOpen] = useState(
-    () => typeof window !== "undefined" && window.location.hash === "#dela-lank",
+    () =>
+      typeof window !== "undefined" && isCreateLinkHash(window.location.hash),
   );
   const requestId = useRef(0);
 
@@ -126,9 +129,9 @@ export function ShareLinksApp() {
       setShareOpen(true);
     }
     window.addEventListener("sharelinks-open-share", openShare);
-    if (window.location.hash === "#dela-lank") {
+    if (isCreateLinkHash(window.location.hash)) {
       window.setTimeout(() => {
-        document.getElementById("dela-lank")?.scrollIntoView({
+        document.getElementById(CREATE_LINK_HASH)?.scrollIntoView({
           behavior: "smooth",
           block: "start",
         });
@@ -300,6 +303,7 @@ export function ShareLinksApp() {
         </p>
       ) : (
         <>
+          <StartLogin session={session} />
           {shareOpen ? (
           <PostLinkForm
             signedIn={signedIn}
@@ -607,8 +611,8 @@ function PostLinkForm({
   }
 
   return (
-    <section id="dela-lank" className="sl-card flex flex-col gap-3 p-4">
-      <h2 className="text-lg font-medium">Dela länk</h2>
+    <section id={CREATE_LINK_HASH} className="sl-card flex flex-col gap-3 p-4">
+      <h2 className="text-lg font-medium">{CREATE_LINK_LABEL}</h2>
       {!signedIn && sessionReady ? (
         <p className="text-sm sl-muted">
           Logga in för att publicera en länk.

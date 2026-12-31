@@ -33,7 +33,7 @@ npm run lint
 npm run build
 ```
 
-For local screenshots without Supabase credentials, start the dev server with `NEXT_PUBLIC_SHARELINKS_MOCK=1`. That fixture mode is ignored in production builds.
+For local screenshots without Supabase credentials, start the dev server with `NEXT_PUBLIC_SHARELINKS_MOCK=1`. That fixture mode is ignored in production builds. Add `?session=signed-out` to preview the signed-out start page, and `?admin=1` to preview admin navigation.
 
 ## Database
 

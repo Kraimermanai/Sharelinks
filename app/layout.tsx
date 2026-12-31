@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import { Geist, Geist_Mono } from "next/font/google";
 import { DisplayNameGate } from "./display-name-gate";
@@ -22,6 +22,10 @@ export const metadata: Metadata = {
   description: "Dela, tagga, rösta och kommentera länkar.",
 };
 
+export const viewport: Viewport = {
+  viewportFit: "cover",
+};
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
@@ -37,7 +41,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           }}
         />
       </head>
-      <body className="flex min-h-full min-w-0 flex-col overflow-x-hidden">
+      <body className="flex min-h-full min-w-0 flex-col overflow-x-hidden pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-0">
         <DisplayNameGate>
           <ThemeSync />
           <Suspense fallback={<div className="h-[var(--header-h)] border-b border-[var(--border)]" />}>

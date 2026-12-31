@@ -13,6 +13,7 @@ export type SessionState =
       email: string;
       username: string | null;
       displayName: string | null;
+      avatar: string | null;
     };
 
 export function useSession(): SessionState {
@@ -42,7 +43,7 @@ export function useSession(): SessionState {
       }
       const { data: profile } = await client
         .from("profiles")
-        .select("username, display_name")
+        .select("username, display_name, avatar")
         .eq("id", user.id)
         .maybeSingle();
       if (cancelled) {
@@ -54,6 +55,7 @@ export function useSession(): SessionState {
         email: user.email ?? "",
         username: profile?.username ?? null,
         displayName: profile?.display_name ?? null,
+        avatar: profile?.avatar ?? null,
       });
     }
 
