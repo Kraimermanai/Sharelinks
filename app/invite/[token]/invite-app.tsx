@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { openLoginBox } from "../../open-login";
 import { useSession } from "../../use-session";
 import { rememberAuthNextPath } from "@/lib/auth-callback";
 import { swedishError } from "@/lib/errors";
@@ -19,13 +20,7 @@ export function InviteApp({ token }: { token: string }) {
 
   function askToSignIn() {
     rememberAuthNextPath(`/invite/${token}`);
-    window.dispatchEvent(new Event("sharelinks-open-auth"));
-    const target = document.getElementById("logga-in");
-    target?.scrollIntoView({ behavior: "smooth", block: "center" });
-    const email = target?.querySelector("input");
-    if (email instanceof HTMLInputElement) {
-      email.focus();
-    }
+    openLoginBox();
   }
 
   async function onJoin() {

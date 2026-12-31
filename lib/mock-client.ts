@@ -16,6 +16,21 @@ import {
 } from "./mock-data";
 import type { ListedLink } from "./links";
 
+function mockSearchParam(name: string): string | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+  return new URLSearchParams(window.location.search).get(name);
+}
+
+function mockSignedOut(): boolean {
+  return mockSearchParam("session") === "signed-out";
+}
+
+function mockAdmin(): boolean {
+  return mockSearchParam("admin") === "1";
+}
+
 type Row = Record<string, unknown>;
 
 type QueryResult = {
@@ -280,7 +295,7 @@ async function rpc(name: string, args: Record<string, unknown> = {}) {
     return { data: profile ?? null, error: null };
   }
   if (name === "current_user_is_admin") {
-    return { data: false, error: null };
+    return { data: mockAdmin(), error: null };
   }
   if (name === "can_write_link") {
     return { data: true, error: null };
@@ -346,6 +361,9 @@ export function createMockSupabaseClient(): SupabaseClient {
     rpc,
     auth: {
       async getSession() {
+        if (mockSignedOut()) {
+          return { data: { session: null }, error: null };
+        }
         return {
           data: {
             session: {

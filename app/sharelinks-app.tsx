@@ -17,6 +17,8 @@ import { EmptyView, ErrorView, FeedSkeleton } from "./status-views";
 import { FormatPicker, TopicPicker } from "./tag-picker";
 import { UsernameLink } from "./username-link";
 import { useSession } from "./use-session";
+import { openLoginBox } from "./open-login";
+import { StartLogin } from "./start-login";
 import { VoteButtons } from "./vote-buttons";
 import { commentCountLabel, loadCommentCounts } from "@/lib/comments";
 import { swedishError } from "@/lib/errors";
@@ -71,6 +73,12 @@ import {
   validateSearch,
   type FieldErrors,
 } from "@/lib/validation";
+import {
+  CREATE_LINK_HASH,
+  CREATE_LINK_LABEL,
+  isCreateLinkHash,
+  isLoginHash,
+} from "@/lib/nav";
 import { type VoteValue } from "@/lib/vote";
 
 const SORTS: { value: LinkSort; label: string }[] = [
@@ -80,13 +88,7 @@ const SORTS: { value: LinkSort; label: string }[] = [
 ];
 
 function promptSignIn(message: string) {
-  window.dispatchEvent(new Event("sharelinks-open-auth"));
-  const target = document.getElementById("logga-in");
-  target?.scrollIntoView({ behavior: "smooth", block: "center" });
-  const email = target?.querySelector("input");
-  if (email instanceof HTMLInputElement) {
-    email.focus();
-  }
+  openLoginBox();
   return message;
 }
 
@@ -115,7 +117,8 @@ export function ShareLinksApp() {
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [shareOpen, setShareOpen] = useState(
-    () => typeof window !== "undefined" && window.location.hash === "#dela-lank",
+    () =>
+      typeof window !== "undefined" && isCreateLinkHash(window.location.hash),
   );
   const requestId = useRef(0);
 
@@ -126,9 +129,9 @@ export function ShareLinksApp() {
       setShareOpen(true);
     }
     window.addEventListener("sharelinks-open-share", openShare);
-    if (window.location.hash === "#dela-lank") {
+    if (isCreateLinkHash(window.location.hash)) {
       window.setTimeout(() => {
-        document.getElementById("dela-lank")?.scrollIntoView({
+        document.getElementById(CREATE_LINK_HASH)?.scrollIntoView({
           behavior: "smooth",
           block: "start",
         });
@@ -136,6 +139,12 @@ export function ShareLinksApp() {
     }
     return () => window.removeEventListener("sharelinks-open-share", openShare);
   }, []);
+
+  useEffect(() => {
+    if (session.status === "signed-out" && isLoginHash(window.location.hash)) {
+      window.setTimeout(() => openLoginBox(), 0);
+    }
+  }, [session.status]);
 
   const hydrateExtras = useCallback(
     async (
@@ -300,6 +309,7 @@ export function ShareLinksApp() {
         </p>
       ) : (
         <>
+          <StartLogin session={session} />
           {shareOpen ? (
           <PostLinkForm
             signedIn={signedIn}
@@ -607,8 +617,8 @@ function PostLinkForm({
   }
 
   return (
-    <section id="dela-lank" className="sl-card flex flex-col gap-3 p-4">
-      <h2 className="text-lg font-medium">Dela länk</h2>
+    <section id={CREATE_LINK_HASH} className="sl-card flex flex-col gap-3 p-4">
+      <h2 className="text-lg font-medium">{CREATE_LINK_LABEL}</h2>
       {!signedIn && sessionReady ? (
         <p className="text-sm sl-muted">
           Logga in för att publicera en länk.
@@ -664,7 +674,7 @@ function PostLinkForm({
             </label>
             {visibleGroups.length > 0 ? (
               <div className="flex flex-col gap-1">
-                <p>Dela även till grupper</p>
+                <p>Skapa även i grupper</p>
                 {visibleGroups.map((group) => (
                   <label key={group.id} className="flex items-center gap-2">
                     <input
@@ -684,7 +694,7 @@ function PostLinkForm({
               </div>
             ) : (
               <p className="sl-muted">
-                Skapa en grupp för att dela länkar privat.
+                Skapa en grupp för privata länkar.
               </p>
             )}
           </fieldset>
